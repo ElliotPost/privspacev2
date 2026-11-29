@@ -1,20 +1,25 @@
 import { requireUser } from './_lib/auth.js';
-import { LIMITS, today } from './_lib/models.js';
+import { query } from './_lib/db.js';
 
 export default async function handler(req, res) {
-    const user = await requireUser(req, res);
-    if (!user) return;
+    try {
+        const user = await requireUser(req, res);
+        if (!user) return;
 
-    const day = today();
-    const fresh = user.quota.day === day;
+        const today = new Date().toISOString().split('T')[0];
+        const needsQuotaReset = user.quota_day !== today;
 
-    res.json({
-        username: user.username,
-        role: user.role,
-        quota: {
-            movies:   fresh ? user.quota.movies : 0,
-            episodes: fresh ? user.quota.episodes : 0,
-            limits:   user.role === 'freemium' ? LIMITS : null
-        }
-    });
+        res.json({
+            id: user.id,
+            username: user.username,
+            role: user.role,
+            is_minor: user.is_minor,
+            quota_movies: needsQuotaReset ? 0 : (user.quota_movies || 0),
+            quota_episodes: needsQuotaReset ? 0 : (user.quota_episodes || 0)
+        });
+
+    } catch (err) {
+        console.error('[ME] Error:', err);
+        res.status(500).json({ error: 'server_error', details: err.message });
+    }
 }
