@@ -1,52 +1,70 @@
 import { requireUser } from './_lib/auth.js';
-import { LIMITS, today } from './_lib/models.js';
+import { query } from './_lib/db.js';
 
 export default async function handler(req, res) {
-    const user = await requireUser(req, res);
-    if (!user) return;
+    try {
+        const user = await requireUser(req, res);
+        if (!user) return;
 
-    const day = today();
-    if (user.quota.day !== day) {
-        user.quota = { day, movies: 0, episodes: 0, claimed: [] };
-        await user.save();
+        console.log('[LIMITS] User:', user.username, 'Role:', user.role);
+
+        // OWNER AND PREMIUM SKIP QUOTA ENTIRELY
+        if (user.role === 'owner' || user.role === 'premium') {
+            return res.json({ allowed: true, message: 'unlimited_access' });
+        }
+
+        // BANNED USERS BLOCKED
+        if (user.role === 'banned') {
+            return res.status(403).json({ error: 'account_banned', message: 'Your account has been suspended.' });
+        }
+
+        // FREEMIUM QUOTA LOGIC
+        const today = new Date().toISOString().split('T')[0]; // 'YYYY-MM-DD' UTC
+        console.log('[LIMITS] Today:', today, 'User quota_day:', user.quota_day);
+
+        // Initialize quota fields if null
+        let quotaMovies = user.quota_movies || 0;
+        let quotaEpisodes = user.quota_episodes || 0;
+        let quotaDay = user.quota_day;
+
+        // Reset quota if it's a new day or first time
+        if (!quotaDay || quotaDay !== today) {
+            console.log('[LIMITS] New day, resetting quota');
+            await query(
+                'UPDATE users SET quota_movies = 0, quota_episodes = 0, quota_day = $1 WHERE id = $2',
+                [today, user.id]
+            );
+            quotaMovies = 0;
+            quotaEpisodes = 0;
+        }
+
+        const { kind, tmdbId, season, episode } = req.body;
+
+        if (kind === 'movie') {
+            if (quotaMovies >= 4) {
+                return res.status(429).json({ 
+                    error: 'quota_exceeded', 
+                    message: 'Freemium limit reached: 4 movies per day. Upgrade to Premium for unlimited access.' 
+                });
+            }
+            await query('UPDATE users SET quota_movies = quota_movies + 1 WHERE id = $1', [user.id]);
+            console.log('[LIMITS] Movie quota incremented for user:', user.username);
+            
+        } else if (kind === 'episode') {
+            if (quotaEpisodes >= 20) {
+                return res.status(429).json({ 
+                    error: 'quota_exceeded', 
+                    message: 'Freemium limit reached: 20 episodes per day. Upgrade to Premium for unlimited access.' 
+                });
+            }
+            await query('UPDATE users SET quota_episodes = quota_episodes + 1 WHERE id = $1', [user.id]);
+            console.log('[LIMITS] Episode quota incremented for user:', user.username);
+        }
+
+        res.json({ allowed: true, message: 'playback_granted' });
+
+    } catch (err) {
+        console.error('[LIMITS] Error:', err);
+        res.status(500).json({ error: 'server_error', details: err.message });
     }
-
-    if (req.method === 'GET') {
-        return res.json({
-            role: user.role,
-            movies: user.quota.movies,
-            episodes: user.quota.episodes,
-            limits: user.role === 'freemium' ? LIMITS : null
-        });
-    }
-
-    if (req.method !== 'POST') return res.status(405).json({ error: 'method' });
-
-    const { kind, tmdbId, season, episode } = req.body || {};
-    if (!['movie', 'episode'].includes(kind)) return res.status(400).json({ error: 'bad_kind' });
-
-    if (user.role !== 'freemium') return res.json({ allowed: true, unlimited: true });
-
-    const key = kind === 'movie'
-        ? `m:${tmdbId}`
-        : `e:${tmdbId}:${season}:${episode}`;
-
-    if (user.quota.claimed.includes(key)) return res.json({ allowed: true, alreadyClaimed: true });
-
-    const used = kind === 'movie' ? user.quota.movies : user.quota.episodes;
-    if (used >= LIMITS[kind]) {
-        return res.status(403).json({
-            allowed: false,
-            message: kind === 'movie'
-                ? 'Daily film allowance reached — 4 per day. Resets at midnight UTC.'
-                : 'Daily episode allowance reached — 20 per day. Resets at midnight UTC.'
-        });
-    }
-
-    if (kind === 'movie') user.quota.movies += 1;
-    else user.quota.episodes += 1;
-    user.quota.claimed.push(key);
-    await user.save();
-
-    res.json({ allowed: true, movies: user.quota.movies, episodes: user.quota.episodes });
 }
