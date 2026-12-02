@@ -8,6 +8,29 @@ let currentLang = 'en';
 let ctx = { id: null, imdb: null, type: 'movie', season: 1, episode: 1, title: '', poster: '', provider: null, claimed: null };
 let LIVE_SOURCES = [];
 
+/* ---------- ROWS CONFIG ---------- */
+const ROWS = {
+    movie: [
+        { title: 'Trending Now', path: 'trending/movie/week' },
+        { title: 'Adrenaline', path: 'discover/movie', q: { with_genres: 28 } },
+        { title: 'Magic & Myth', path: 'discover/movie', q: { with_genres: 14 } },
+        { title: 'Laugh Track', path: 'discover/movie', q: { with_genres: 35 } },
+        { title: 'Mind Benders', path: 'discover/movie', q: { with_genres: '878,9648' } },
+        { title: 'After Dark', path: 'discover/movie', q: { with_genres: 27 } },
+        { title: 'Family Night', path: 'discover/movie', q: { with_genres: '10751,16' } },
+        { title: 'Slow Burn', path: 'discover/movie', q: { with_genres: '18,10749' } }
+    ],
+    tv: [
+        { title: 'Binge-Worthy', path: 'trending/tv/week' },
+        { title: 'Action & Adventure', path: 'discover/tv', q: { with_genres: 10759 } },
+        { title: 'Otherworldly', path: 'discover/tv', q: { with_genres: 10765 } },
+        { title: 'Sitcom Comfort', path: 'discover/tv', q: { with_genres: 35 } },
+        { title: 'Crime Files', path: 'discover/tv', q: { with_genres: 80 } },
+        { title: 'Animated', path: 'discover/tv', q: { with_genres: 16 } },
+        { title: 'True Stories', path: 'discover/tv', q: { with_genres: 99 } }
+    ]
+};
+
 /* ---------- TRANSPORT ---------- */
 async function apiCall(path, opts = {}) {
     const res = await fetch(API + path, {
@@ -112,14 +135,16 @@ async function loadHome() {
 }
 
 async function loadHero() {
-    const data = await tmdb(`trending/${mode}/week`);
-    const pick = (data.results || []).find(r => r.backdrop_path && r.overview);
-    if (!pick) return;
-    $('hero').classList.remove('hidden');
-    $('hero-img').src = `https://image.tmdb.org/t/p/original${pick.backdrop_path}`;
-    $('hero-title').textContent = pick.title || pick.name;
-    $('hero-plot').textContent = pick.overview;
-    $('hero-play').onclick = () => openDetail(pick, mode);
+    try {
+        const data = await tmdb(`trending/${mode}/week`);
+        const pick = (data.results || []).find(r => r.backdrop_path && r.overview);
+        if (!pick) { $('hero').classList.add('hidden'); return; }
+        $('hero').classList.remove('hidden');
+        $('hero-img').src = `https://image.tmdb.org/t/p/original${pick.backdrop_path}`;
+        $('hero-title').textContent = pick.title || pick.name;
+        $('hero-plot').textContent = pick.overview;
+        $('hero-play').onclick = () => openDetail(pick, mode);
+    } catch { $('hero').classList.add('hidden'); }
 }
 
 async function loadContinue() {
@@ -134,8 +159,8 @@ async function loadContinue() {
         card.className = 'media-card';
         card.innerHTML = `
             ${h.type === 'tv' ? `<div class="card-badge">S${h.season} E${h.episode}</div>` : ''}
-            <img src="https://image.tmdb.org/t/p/w342${h.poster_path}" alt="">
-            <div class="card-body"><h4>${esc(h.title)}</h4></div>`;
+            <img src="https://image.tmdb.org/t/p/w342${h.poster_path}" alt="${esc(h.title)}">
+            <div class="card-body"><h4>${esc(h.title)}</h4><span>${h.type === 'tv' ? 'Series' : 'Film'}</span></div>`;
         card.onclick = () => resume(h);
         rail.appendChild(card);
     });
@@ -144,19 +169,42 @@ async function loadContinue() {
 async function loadRows() {
     const host = $('content-grid');
     host.innerHTML = '';
-    const data = await tmdb(`trending/${mode}/week`);
-    (data.results || []).filter(r => r.poster_path).slice(0, 20).forEach(item => {
-        host.appendChild(makeCard(item, mode));
-    });
+    
+    for (const cfg of ROWS[mode]) {
+        try {
+            const data = await tmdb(cfg.path, { 
+                sort_by: 'popularity.desc', 
+                with_original_language: currentLang === 'hi' ? 'hi' : 'en',
+                ...cfg.q 
+            });
+            const items = (data.results || []).filter(r => r.poster_path).slice(0, 14);
+            if (!items.length) continue;
+
+            const sec = document.createElement('section');
+            sec.className = 'row-block';
+            sec.innerHTML = `<h3 class="section-title">${cfg.title}</h3><div class="rail"></div>`;
+            const rail = sec.querySelector('.rail');
+            items.forEach(item => rail.appendChild(makeCard(item, mode)));
+            host.appendChild(sec);
+        } catch (err) {
+            console.warn(`Row "${cfg.title}" failed:`, err);
+        }
+    }
 }
 
 function makeCard(item, type) {
     const title = item.title || item.name;
+    const year = (item.release_date || item.first_air_date || '').slice(0, 4);
+    const rating = item.vote_average ? item.vote_average.toFixed(1) : '';
+    
     const card = document.createElement('div');
     card.className = 'media-card';
     card.innerHTML = `
-        <img loading="lazy" src="https://image.tmdb.org/t/p/w342${item.poster_path}" alt="">
-        <div class="card-body"><h4>${esc(title)}</h4></div>`;
+        <img loading="lazy" src="https://image.tmdb.org/t/p/w342${item.poster_path}" alt="${esc(title)}">
+        <div class="card-body">
+            <h4>${esc(title)}</h4>
+            <span>${year}${rating ? ' · ★' + rating : ''}</span>
+        </div>`;
     card.onclick = () => openDetail(item, type);
     return card;
 }
@@ -172,14 +220,19 @@ $('search').addEventListener('input', e => {
     const q = e.target.value.trim();
     if (!q) { loadHome(); return; }
     searchTimer = setTimeout(async () => {
-        const data = await tmdb(`search/${mode}`, { query: q });
-        $('hero').classList.add('hidden');
-        $('continue-section').classList.add('hidden');
-        $('content-section').classList.add('hidden');
-        $('results-sec').classList.remove('hidden');
-        const grid = $('results');
-        grid.innerHTML = '';
-        (data.results || []).filter(r => r.poster_path).forEach(r => grid.appendChild(makeCard(r, mode)));
+        try {
+            const data = await tmdb(`search/${mode}`, { query: q });
+            $('hero').classList.add('hidden');
+            $('continue-section').classList.add('hidden');
+            $('content-section').classList.add('hidden');
+            $('results-sec').classList.remove('hidden');
+            const grid = $('results');
+            grid.innerHTML = '';
+            (data.results || []).filter(r => r.poster_path).forEach(r => grid.appendChild(makeCard(r, mode)));
+            if (!grid.children.length) grid.innerHTML = '<p style="color:var(--dim);padding:20px;">Nothing matched.</p>';
+        } catch (err) {
+            console.error('Search failed:', err);
+        }
     }, 320);
 });
 
@@ -250,51 +303,53 @@ function paintSources() {
 
 /* ---------- PLAYER ---------- */
 async function openDetail(item, type, seed = {}) {
-    const details = await tmdb(`${type}/${item.id}`, { append_to_response: 'external_ids' });
+    try {
+        const details = await tmdb(`${type}/${item.id}`, { append_to_response: 'external_ids' });
 
-    ctx = {
-        id: item.id,
-        imdb: details.external_ids?.imdb_id || null,
-        type,
-        season: seed.season || 1,
-        episode: seed.episode || 1,
-        title: details.title || details.name,
-        poster: details.poster_path,
-        provider: null,
-        claimed: null
-    };
+        ctx = {
+            id: item.id,
+            imdb: details.external_ids?.imdb_id || null,
+            type,
+            season: seed.season || 1,
+            episode: seed.episode || 1,
+            title: details.title || details.name,
+            poster: details.poster_path,
+            provider: null,
+            claimed: null
+        };
 
-    $('p-title').textContent = ctx.title;
-    $('p-meta').innerHTML = '';
-    
-    const facts = [];
-    const yr = (details.release_date || details.first_air_date || '').slice(0, 4);
-    if (yr) facts.push(yr);
-    if (details.vote_average) facts.push(`★ ${details.vote_average.toFixed(1)}`);
-    if (type === 'movie' && details.runtime) facts.push(`${details.runtime} min`);
-    if (type === 'tv' && details.number_of_seasons) facts.push(`${details.number_of_seasons} seasons`);
-    facts.forEach(f => {
-        const span = document.createElement('span');
-        span.textContent = f;
-        span.style.marginRight = '10px';
-        span.style.color = 'var(--dim)';
-        span.style.fontSize = '0.9rem';
-        $('p-meta').appendChild(span);
-    });
+        $('p-title').textContent = ctx.title;
+        $('p-meta').innerHTML = '';
+        
+        const facts = [];
+        const yr = (details.release_date || details.first_air_date || '').slice(0, 4);
+        if (yr) facts.push(yr);
+        if (details.vote_average) facts.push(`★ ${details.vote_average.toFixed(1)}`);
+        if (type === 'movie' && details.runtime) facts.push(`${details.runtime} min`);
+        if (type === 'tv' && details.number_of_seasons) facts.push(`${details.number_of_seasons} seasons`);
+        (details.genres || []).slice(0, 3).forEach(g => facts.push(g.name));
+        facts.forEach(f => {
+            const span = document.createElement('span');
+            span.textContent = f;
+            $('p-meta').appendChild(span);
+        });
 
-    $('p-iframe').src = '';
-    $('p-loading').classList.remove('hidden');
-    $('ep-sec').classList.add('hidden');
-    $('player-modal').classList.remove('hidden');
-    document.body.style.overflow = 'hidden';
+        $('p-iframe').src = '';
+        $('p-loading').classList.remove('hidden');
+        $('ep-sec').classList.add('hidden');
+        $('player-modal').classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
 
-    // Fetch live sources dynamically
-    await resolveSources();
+        await resolveSources();
 
-    if (type === 'tv') {
-        await paintSeasons(details.seasons || []);
-    } else {
-        await play();
+        if (type === 'tv') {
+            await paintSeasons(details.seasons || []);
+        } else {
+            await play();
+        }
+    } catch (err) {
+        console.error('Failed to open detail:', err);
+        alert('Failed to load details.');
     }
 }
 
@@ -311,16 +366,20 @@ async function paintSeasons(seasons) {
     });
     $('ep-sec').classList.remove('hidden');
 
-    const data = await tmdb(`tv/${ctx.id}/season/${ctx.season}`);
-    const list = $('ep-list');
-    list.innerHTML = '';
-    (data.episodes || []).forEach(ep => {
-        const b = document.createElement('button');
-        b.className = 'ep' + (ep.episode_number === ctx.episode ? ' on' : '');
-        b.innerHTML = `<b>S${ctx.season} E${ep.episode_number}</b>${esc(ep.name || 'Episode ' + ep.episode_number)}`;
-        b.onclick = () => { ctx.episode = ep.episode_number; paintSeasons(seasons); play(); };
-        list.appendChild(b);
-    });
+    try {
+        const data = await tmdb(`tv/${ctx.id}/season/${ctx.season}`);
+        const list = $('ep-list');
+        list.innerHTML = '';
+        (data.episodes || []).forEach(ep => {
+            const b = document.createElement('button');
+            b.className = 'ep' + (ep.episode_number === ctx.episode ? ' on' : '');
+            b.innerHTML = `<b>S${ctx.season} E${ep.episode_number}</b>${esc(ep.name || 'Episode ' + ep.episode_number)}`;
+            b.onclick = () => { ctx.episode = ep.episode_number; paintSeasons(seasons); play(); };
+            list.appendChild(b);
+        });
+    } catch (err) {
+        console.error('Failed to load episodes:', err);
+    }
 
     await play();
 }
@@ -369,7 +428,7 @@ function mountFrame() {
     
     if (!source || !source.url) {
         $('p-loading').classList.add('hidden');
-        alert('Source URL missing.');
+        $('p-sources').innerHTML = '<span style="color:var(--danger)">Source URL missing. Try another.</span>';
         return;
     }
     
@@ -379,8 +438,12 @@ function mountFrame() {
 }
 
 async function resume(h) {
-    const details = await tmdb(`${h.type}/${h.tmdb_id}`);
-    await openDetail(details, h.type, { season: h.season, episode: h.episode });
+    try {
+        const details = await tmdb(`${h.type}/${h.tmdb_id}`);
+        await openDetail(details, h.type, { season: h.season, episode: h.episode });
+    } catch (err) {
+        console.error('Resume failed:', err);
+    }
 }
 
 function closeDetail() {
@@ -412,43 +475,49 @@ $('btn-create-user').onclick = async () => {
 };
 
 async function loadDashboard() {
-    const data = await apiCall('/admin?data=dashboard');
-    $('stat-users').textContent = data.users.length;
-    $('stat-minors').textContent = data.users.filter(u => u.is_minor).length;
-    $('stat-banned').textContent = data.users.filter(u => u.role === 'banned').length;
-    
-    const userList = $('user-list');
-    userList.innerHTML = '';
-    data.users.forEach(u => {
-        const card = document.createElement('div');
-        card.className = 'user-card';
-        card.innerHTML = `
-            <div class="user-card-header">
-                <span class="user-card-name">${esc(u.username)}</span>
-                <span class="badge ${u.role}">${u.role}</span>
+    try {
+        const data = await apiCall('/admin?data=dashboard');
+        $('stat-users').textContent = data.users.length;
+        $('stat-minors').textContent = data.users.filter(u => u.is_minor).length;
+        $('stat-banned').textContent = data.users.filter(u => u.role === 'banned').length;
+        
+        const userList = $('user-list');
+        userList.innerHTML = '';
+        data.users.forEach(u => {
+            const card = document.createElement('div');
+            card.className = 'user-card';
+            card.innerHTML = `
+                <div class="user-card-header">
+                    <span class="user-card-name">${esc(u.username)}</span>
+                    <span class="badge ${u.role}">${u.role}</span>
+                </div>
+                <div class="user-card-meta">
+                    ${u.is_minor ? '🛡️ Minor Account<br>' : ''}
+                    Quota: ${u.quota_movies}/4 movies · ${u.quota_episodes}/20 eps<br>
+                    Joined: ${new Date(u.created_at).toLocaleDateString()}
+                </div>
+                <div class="user-card-actions">
+                    ${u.role !== 'owner' ? `
+                        <button class="action-btn" onclick="adminAction('update_role', ${u.id}, 'premium')">⭐ Premium</button>
+                        <button class="action-btn" onclick="adminAction('update_role', ${u.id}, 'freemium')">📺 Freemium</button>
+                        <button class="action-btn danger" onclick="adminAction('update_role', ${u.id}, 'banned')">🚫 Ban</button>
+                        <button class="action-btn" onclick="adminAction('reset_quota', ${u.id})">🔄 Reset Quota</button>
+                    ` : '<span style="font-size:0.75rem;color:gold">👑 System Admin</span>'}
+                </div>`;
+            userList.appendChild(card);
+        });
+        
+        const auditList = $('audit-list');
+        auditList.innerHTML = data.logs.map(log => `
+            <div class="log-entry">
+                <span class="log-time">${new Date(log.created_at).toLocaleTimeString()}</span>
+                <span class="log-action">${log.action}</span>
+                <span>${log.details ? JSON.stringify(log.details) : ''}</span>
             </div>
-            <div class="user-card-meta">
-                ${u.is_minor ? '🛡️ Minor Account<br>' : ''}
-                Quota: ${u.quota_movies}/4 movies · ${u.quota_episodes}/20 eps
-            </div>
-            <div class="user-card-actions">
-                ${u.role !== 'owner' ? `
-                    <button class="action-btn" onclick="adminAction('update_role', ${u.id}, 'premium')">⭐ Premium</button>
-                    <button class="action-btn" onclick="adminAction('update_role', ${u.id}, 'freemium')">📺 Freemium</button>
-                    <button class="action-btn danger" onclick="adminAction('update_role', ${u.id}, 'banned')">🚫 Ban</button>
-                    <button class="action-btn" onclick="adminAction('reset_quota', ${u.id})">🔄 Reset Quota</button>
-                ` : '<span style="font-size:0.75rem;color:gold">👑 System Admin</span>'}
-            </div>`;
-        userList.appendChild(card);
-    });
-    
-    const auditList = $('audit-list');
-    auditList.innerHTML = data.logs.map(log => `
-        <div class="log-entry">
-            <span class="log-time">${new Date(log.created_at).toLocaleTimeString()}</span>
-            <span class="log-action">${log.action}</span>
-        </div>
-    `).join('') || '<p class="muted">No activity.</p>';
+        `).join('') || '<p style="color:var(--dim);padding:10px;">No activity yet.</p>';
+    } catch (err) {
+        console.error('Dashboard load failed:', err);
+    }
 }
 
 window.adminAction = async function(action, target_id, role = null) {
@@ -462,11 +531,18 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
         document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
         btn.classList.add('active');
-        $(`tab-${btn.dataset.tab}`).classList.remove('hidden');
+        const tabId = `tab-${btn.dataset.tab}`;
+        const tabEl = $(tabId);
+        if (tabEl) tabEl.classList.remove('hidden');
     };
 });
 
 /* ---------- MISC ---------- */
+addEventListener('scroll', () => {
+    const nav = $('nav');
+    if (nav) nav.classList.toggle('solid', scrollY > 40);
+});
+
 addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     if (!$('player-modal').classList.contains('hidden')) closeDetail();
