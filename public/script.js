@@ -8,7 +8,6 @@ let currentLang = 'en';
 let ctx = { id: null, imdb: null, type: 'movie', season: 1, episode: 1, title: '', poster: '', provider: null, claimed: null };
 let LIVE_SOURCES = [];
 
-/* ---------- ROWS CONFIG ---------- */
 const ROWS = {
     movie: [
         { title: 'Trending Now', path: 'trending/movie/week' },
@@ -35,11 +34,7 @@ const ROWS = {
 async function apiCall(path, opts = {}) {
     const res = await fetch(API + path, {
         ...opts,
-        headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            ...(opts.headers || {})
-        }
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(opts.headers || {}) }
     });
     if (res.status === 401) { signOut(); throw new Error('unauthorized'); }
     const data = await res.json().catch(() => ({}));
@@ -58,10 +53,7 @@ $('login-form').addEventListener('submit', async e => {
     e.preventDefault();
     $('l-error').textContent = '';
     try {
-        const data = await apiCall('/login', {
-            method: 'POST',
-            body: JSON.stringify({ username: $('l-user').value.trim(), password: $('l-pass').value })
-        });
+        const data = await apiCall('/login', { method: 'POST', body: JSON.stringify({ username: $('l-user').value.trim(), password: $('l-pass').value }) });
         token = data.token;
         localStorage.setItem('nexa_token', token);
         me = data.user;
@@ -76,9 +68,7 @@ $('login-form').addEventListener('submit', async e => {
     }
 });
 
-$('chk-minor').addEventListener('change', e => {
-    $('guardian-box').classList.toggle('hidden', !e.target.checked);
-});
+$('chk-minor').addEventListener('change', e => $('guardian-box').classList.toggle('hidden', !e.target.checked));
 
 $('btn-accept-tos').addEventListener('click', async () => {
     const accepted = $('chk-tos').checked;
@@ -99,7 +89,10 @@ function signOut() {
     token = null; me = null;
     localStorage.removeItem('nexa_token');
     $('app').classList.add('hidden');
+    $('auth-layer').classList.remove('hidden');
     $('login-card').classList.remove('hidden');
+    $('tos-card').classList.add('hidden');
+    $('instructions-card').classList.add('hidden');
     $('l-pass').value = '';
     closeDetail();
 }
@@ -108,15 +101,21 @@ async function boot() {
     $('login-card').classList.add('hidden');
     $('tos-card').classList.add('hidden');
     $('instructions-card').classList.add('hidden');
+    $('auth-layer').classList.add('hidden');
     $('app').classList.remove('hidden');
     $('user-display').textContent = me.username;
     $('owner-btn').classList.toggle('hidden', me.role !== 'owner');
     paintQuota();
+    
+    // Show changelog on every login
+    $('changelog-modal').classList.remove('hidden');
+    
     await loadHome();
 }
 
 function enterApp() {
     $('instructions-card').classList.add('hidden');
+    $('auth-layer').classList.add('hidden');
     $('app').classList.remove('hidden');
 }
 
@@ -169,26 +168,18 @@ async function loadContinue() {
 async function loadRows() {
     const host = $('content-grid');
     host.innerHTML = '';
-    
     for (const cfg of ROWS[mode]) {
         try {
-            const data = await tmdb(cfg.path, { 
-                sort_by: 'popularity.desc', 
-                with_original_language: currentLang === 'hi' ? 'hi' : 'en',
-                ...cfg.q 
-            });
+            const data = await tmdb(cfg.path, { sort_by: 'popularity.desc', with_original_language: currentLang === 'hi' ? 'hi' : 'en', ...cfg.q });
             const items = (data.results || []).filter(r => r.poster_path).slice(0, 14);
             if (!items.length) continue;
-
             const sec = document.createElement('section');
             sec.className = 'row-block';
             sec.innerHTML = `<h3 class="section-title">${cfg.title}</h3><div class="rail"></div>`;
             const rail = sec.querySelector('.rail');
             items.forEach(item => rail.appendChild(makeCard(item, mode)));
             host.appendChild(sec);
-        } catch (err) {
-            console.warn(`Row "${cfg.title}" failed:`, err);
-        }
+        } catch (err) { console.warn(`Row "${cfg.title}" failed:`, err); }
     }
 }
 
@@ -196,7 +187,6 @@ function makeCard(item, type) {
     const title = item.title || item.name;
     const year = (item.release_date || item.first_air_date || '').slice(0, 4);
     const rating = item.vote_average ? item.vote_average.toFixed(1) : '';
-    
     const card = document.createElement('div');
     card.className = 'media-card';
     card.innerHTML = `
@@ -209,9 +199,7 @@ function makeCard(item, type) {
     return card;
 }
 
-function esc(s = '') {
-    return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
+function esc(s = '') { return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
 /* ---------- SEARCH ---------- */
 let searchTimer;
@@ -230,9 +218,7 @@ $('search').addEventListener('input', e => {
             grid.innerHTML = '';
             (data.results || []).filter(r => r.poster_path).forEach(r => grid.appendChild(makeCard(r, mode)));
             if (!grid.children.length) grid.innerHTML = '<p style="color:var(--dim);padding:20px;">Nothing matched.</p>';
-        } catch (err) {
-            console.error('Search failed:', err);
-        }
+        } catch (err) { console.error('Search failed:', err); }
     }, 320);
 });
 
@@ -249,29 +235,18 @@ document.querySelectorAll('.nav-btn').forEach(btn => {
 /* ---------- DYNAMIC SOURCE RESOLUTION ---------- */
 async function resolveSources() {
     $('p-sources').innerHTML = '<span style="color:var(--dim)">Finding live sources...</span>';
-    
     try {
-        const params = new URLSearchParams({
-            tmdbId: ctx.id,
-            type: ctx.type,
-            season: ctx.season,
-            episode: ctx.episode,
-            imdbId: ctx.imdb || ''
-        });
-        
+        const params = new URLSearchParams({ tmdbId: ctx.id, type: ctx.type, season: ctx.season, episode: ctx.episode, imdbId: ctx.imdb || '' });
         const res = await fetch(`${API}/stream?${params}`);
         const data = await res.json();
-        
         if (!res.ok || !data.sources || data.sources.length === 0) {
             $('p-sources').innerHTML = '<span style="color:var(--danger)">No sources found.</span>';
             LIVE_SOURCES = [];
             return;
         }
-        
         LIVE_SOURCES = data.sources;
         ctx.provider = LIVE_SOURCES[0].id;
         paintSources();
-        
     } catch (err) {
         console.error('Source resolution failed:', err);
         $('p-sources').innerHTML = '<span style="color:var(--danger)">Failed to resolve sources.</span>';
@@ -282,12 +257,7 @@ async function resolveSources() {
 function paintSources() {
     const host = $('p-sources');
     host.innerHTML = '';
-    
-    if (LIVE_SOURCES.length === 0) {
-        host.innerHTML = '<span style="color:var(--danger)">No sources available.</span>';
-        return;
-    }
-    
+    if (LIVE_SOURCES.length === 0) { host.innerHTML = '<span style="color:var(--danger)">No sources available.</span>'; return; }
     LIVE_SOURCES.forEach(source => {
         const b = document.createElement('button');
         b.className = 'chip' + (source.id === ctx.provider ? ' on' : '');
@@ -295,7 +265,7 @@ function paintSources() {
         b.onclick = () => {
             ctx.provider = source.id;
             paintSources();
-            mountFrame();
+            mountFrame(); // Just swaps iframe src, DOES NOT call play() again
         };
         host.appendChild(b);
     });
@@ -305,22 +275,10 @@ function paintSources() {
 async function openDetail(item, type, seed = {}) {
     try {
         const details = await tmdb(`${type}/${item.id}`, { append_to_response: 'external_ids' });
-
-        ctx = {
-            id: item.id,
-            imdb: details.external_ids?.imdb_id || null,
-            type,
-            season: seed.season || 1,
-            episode: seed.episode || 1,
-            title: details.title || details.name,
-            poster: details.poster_path,
-            provider: null,
-            claimed: null
-        };
+        ctx = { id: item.id, imdb: details.external_ids?.imdb_id || null, type, season: seed.season || 1, episode: seed.episode || 1, title: details.title || details.name, poster: details.poster_path, provider: null, claimed: null };
 
         $('p-title').textContent = ctx.title;
         $('p-meta').innerHTML = '';
-        
         const facts = [];
         const yr = (details.release_date || details.first_air_date || '').slice(0, 4);
         if (yr) facts.push(yr);
@@ -328,11 +286,7 @@ async function openDetail(item, type, seed = {}) {
         if (type === 'movie' && details.runtime) facts.push(`${details.runtime} min`);
         if (type === 'tv' && details.number_of_seasons) facts.push(`${details.number_of_seasons} seasons`);
         (details.genres || []).slice(0, 3).forEach(g => facts.push(g.name));
-        facts.forEach(f => {
-            const span = document.createElement('span');
-            span.textContent = f;
-            $('p-meta').appendChild(span);
-        });
+        facts.forEach(f => { const span = document.createElement('span'); span.textContent = f; $('p-meta').appendChild(span); });
 
         $('p-iframe').src = '';
         $('p-loading').classList.remove('hidden');
@@ -341,16 +295,9 @@ async function openDetail(item, type, seed = {}) {
         document.body.style.overflow = 'hidden';
 
         await resolveSources();
-
-        if (type === 'tv') {
-            await paintSeasons(details.seasons || []);
-        } else {
-            await play();
-        }
-    } catch (err) {
-        console.error('Failed to open detail:', err);
-        alert('Failed to load details.');
-    }
+        if (type === 'tv') await paintSeasons(details.seasons || []);
+        else await play();
+    } catch (err) { console.error('Failed to open detail:', err); alert('Failed to load details.'); }
 }
 
 async function paintSeasons(seasons) {
@@ -361,11 +308,10 @@ async function paintSeasons(seasons) {
         const b = document.createElement('button');
         b.className = 'chip' + (s.season_number === ctx.season ? ' on' : '');
         b.textContent = `Season ${s.season_number}`;
-        b.onclick = () => { ctx.season = s.season_number; ctx.episode = 1; paintSeasons(seasons); };
+        b.onclick = () => { ctx.season = s.season_number; ctx.episode = 1; ctx.claimed = null; paintSeasons(seasons); };
         tabs.appendChild(b);
     });
     $('ep-sec').classList.remove('hidden');
-
     try {
         const data = await tmdb(`tv/${ctx.id}/season/${ctx.season}`);
         const list = $('ep-list');
@@ -374,13 +320,10 @@ async function paintSeasons(seasons) {
             const b = document.createElement('button');
             b.className = 'ep' + (ep.episode_number === ctx.episode ? ' on' : '');
             b.innerHTML = `<b>S${ctx.season} E${ep.episode_number}</b>${esc(ep.name || 'Episode ' + ep.episode_number)}`;
-            b.onclick = () => { ctx.episode = ep.episode_number; paintSeasons(seasons); play(); };
+            b.onclick = () => { ctx.episode = ep.episode_number; ctx.claimed = null; paintSeasons(seasons); play(); };
             list.appendChild(b);
         });
-    } catch (err) {
-        console.error('Failed to load episodes:', err);
-    }
-
+    } catch (err) { console.error('Failed to load episodes:', err); }
     await play();
 }
 
@@ -390,10 +333,7 @@ async function play() {
 
     if (ctx.claimed !== key) {
         try {
-            await apiCall('/limits', {
-                method: 'POST',
-                body: JSON.stringify({ kind, tmdbId: ctx.id, season: ctx.season, episode: ctx.episode })
-            });
+            await apiCall('/limits', { method: 'POST', body: JSON.stringify({ kind, tmdbId: ctx.id, season: ctx.season, episode: ctx.episode }) });
             ctx.claimed = key;
             const freshMe = await apiCall('/me');
             me = { ...me, ...freshMe };
@@ -410,12 +350,7 @@ async function play() {
 
     apiCall('/history', {
         method: 'POST',
-        body: JSON.stringify({
-            tmdbId: ctx.id, type: ctx.type, title: ctx.title, poster_path: ctx.poster,
-            season: ctx.type === 'tv' ? ctx.season : null,
-            episode: ctx.type === 'tv' ? ctx.episode : null,
-            provider: ctx.provider
-        })
+        body: JSON.stringify({ tmdbId: ctx.id, type: ctx.type, title: ctx.title, poster_path: ctx.poster, season: ctx.type === 'tv' ? ctx.season : null, episode: ctx.type === 'tv' ? ctx.episode : null, provider: ctx.provider })
     }).then(loadContinue).catch(() => {});
 }
 
@@ -423,15 +358,12 @@ function mountFrame() {
     $('p-loading').classList.remove('hidden');
     const iframe = $('p-iframe');
     iframe.src = '';
-    
     const source = LIVE_SOURCES.find(s => s.id === ctx.provider);
-    
     if (!source || !source.url) {
         $('p-loading').classList.add('hidden');
         $('p-sources').innerHTML = '<span style="color:var(--danger)">Source URL missing. Try another.</span>';
         return;
     }
-    
     iframe.src = source.url;
     iframe.onload = () => $('p-loading').classList.add('hidden');
     setTimeout(() => $('p-loading').classList.add('hidden'), 6000);
@@ -441,9 +373,7 @@ async function resume(h) {
     try {
         const details = await tmdb(`${h.type}/${h.tmdb_id}`);
         await openDetail(details, h.type, { season: h.season, episode: h.episode });
-    } catch (err) {
-        console.error('Resume failed:', err);
-    }
+    } catch (err) { console.error('Resume failed:', err); }
 }
 
 function closeDetail() {
@@ -453,6 +383,33 @@ function closeDetail() {
 }
 $('close-player').onclick = closeDetail;
 $('player-modal').onclick = e => { if (e.target === $('player-modal')) closeDetail(); };
+
+/* ---------- SETTINGS ---------- */
+$('settings-btn').onclick = () => {
+    $('settings-modal').classList.remove('hidden');
+    $('settings-msg').textContent = '';
+    $('set-current-pass').value = '';
+    $('set-new-pass').value = '';
+};
+$('close-settings').onclick = () => $('settings-modal').classList.add('hidden');
+$('settings-modal').onclick = e => { if (e.target === $('settings-modal')) $('settings-modal').classList.add('hidden'); };
+
+$('btn-change-pass').onclick = async () => {
+    const msg = $('settings-msg');
+    const curr = $('set-current-pass').value;
+    const next = $('set-new-pass').value;
+    if (!curr || !next) { msg.style.color = 'var(--danger)'; msg.textContent = 'Fill both fields.'; return; }
+    try {
+        const res = await apiCall('/settings', { method: 'POST', body: JSON.stringify({ action: 'change_password', current_password: curr, new_password: next }) });
+        msg.style.color = 'var(--success)'; msg.textContent = res.message;
+        $('set-current-pass').value = ''; $('set-new-pass').value = '';
+    } catch (err) {
+        msg.style.color = 'var(--danger)'; msg.textContent = err.data?.error === 'incorrect_current_password' ? 'Current password is wrong.' : 'Failed to update.';
+    }
+};
+
+/* ---------- CHANGELOG ---------- */
+$('btn-close-changelog').onclick = () => $('changelog-modal').classList.add('hidden');
 
 /* ---------- OWNER CONSOLE ---------- */
 $('owner-btn').onclick = () => { $('owner-modal').classList.remove('hidden'); loadDashboard(); };
@@ -466,12 +423,9 @@ $('btn-create-user').onclick = async () => {
     if (!username || !password) { alert('Username and password required.'); return; }
     try {
         await apiCall('/admin', { method: 'POST', body: JSON.stringify({ action: 'create_user', target_username: username, password, role }) });
-        $('new-user').value = '';
-        $('new-pass').value = '';
+        $('new-user').value = ''; $('new-pass').value = '';
         await loadDashboard();
-    } catch (err) {
-        alert(err.data?.error === 'username_taken' ? 'Username already exists.' : 'Failed to create user.');
-    }
+    } catch (err) { alert(err.data?.error === 'username_taken' ? 'Username already exists.' : 'Failed to create user.'); }
 };
 
 async function loadDashboard() {
@@ -498,10 +452,10 @@ async function loadDashboard() {
                 </div>
                 <div class="user-card-actions">
                     ${u.role !== 'owner' ? `
-                        <button class="action-btn" onclick="adminAction('update_role', ${u.id}, 'premium')">⭐ Premium</button>
-                        <button class="action-btn" onclick="adminAction('update_role', ${u.id}, 'freemium')">📺 Freemium</button>
-                        <button class="action-btn danger" onclick="adminAction('update_role', ${u.id}, 'banned')">🚫 Ban</button>
+                        ${u.role === 'banned' ? `<button class="action-btn success" onclick="adminAction('update_role', ${u.id}, 'freemium')">✅ Unban</button>` : `<button class="action-btn danger" onclick="adminAction('update_role', ${u.id}, 'banned')">🚫 Ban</button>`}
+                        <button class="action-btn" onclick="adminAction('update_role', ${u.id}, '${u.role === 'premium' ? 'freemium' : 'premium'}')">${u.role === 'premium' ? '📺 Downgrade' : '⭐ Premium'}</button>
                         <button class="action-btn" onclick="adminAction('reset_quota', ${u.id})">🔄 Reset Quota</button>
+                        <button class="action-btn danger" onclick="adminAction('delete_user', ${u.id})">🗑️ Delete Forever</button>
                     ` : '<span style="font-size:0.75rem;color:gold">👑 System Admin</span>'}
                 </div>`;
             userList.appendChild(card);
@@ -515,12 +469,13 @@ async function loadDashboard() {
                 <span>${log.details ? JSON.stringify(log.details) : ''}</span>
             </div>
         `).join('') || '<p style="color:var(--dim);padding:10px;">No activity yet.</p>';
-    } catch (err) {
-        console.error('Dashboard load failed:', err);
-    }
+    } catch (err) { console.error('Dashboard load failed:', err); }
 }
 
 window.adminAction = async function(action, target_id, role = null) {
+    if (action === 'delete_user') {
+        if (!confirm('Permanently delete this account? This cannot be undone.')) return;
+    }
     await apiCall('/admin', { method: 'POST', body: JSON.stringify({ action, target_id, role }) });
     await loadDashboard();
 };
@@ -531,27 +486,21 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
         document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
         btn.classList.add('active');
-        const tabId = `tab-${btn.dataset.tab}`;
-        const tabEl = $(tabId);
+        const tabEl = $(`tab-${btn.dataset.tab}`);
         if (tabEl) tabEl.classList.remove('hidden');
     };
 });
 
 /* ---------- MISC ---------- */
-addEventListener('scroll', () => {
-    const nav = $('nav');
-    if (nav) nav.classList.toggle('solid', scrollY > 40);
-});
-
+addEventListener('scroll', () => { const nav = $('nav'); if (nav) nav.classList.toggle('solid', scrollY > 40); });
 addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     if (!$('player-modal').classList.contains('hidden')) closeDetail();
     else if (!$('owner-modal').classList.contains('hidden')) $('owner-modal').classList.add('hidden');
+    else if (!$('settings-modal').classList.contains('hidden')) $('settings-modal').classList.add('hidden');
+    else if (!$('changelog-modal').classList.contains('hidden')) $('changelog-modal').classList.add('hidden');
 });
 
 if (token) {
-    apiCall('/me').then(userData => {
-        me = userData;
-        boot();
-    }).catch(signOut);
+    apiCall('/me').then(userData => { me = userData; boot(); }).catch(signOut);
 }
