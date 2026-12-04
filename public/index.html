@@ -13,7 +13,6 @@
 
 <!-- AUTH LAYER -->
 <div id="auth-layer" class="layer">
-    <!-- LOGIN -->
     <div id="login-card" class="card">
         <div class="logo-icon">N</div>
         <h1 class="glow-text">NEXA</h1>
@@ -26,43 +25,30 @@
         <p id="l-error" class="error"></p>
     </div>
 
-    <!-- TOS -->
     <div id="tos-card" class="card hidden">
         <h2 class="glow-text">Terms of Service & Privacy</h2>
         <div class="tos-scroll">
             <p><strong>1. Privacy First:</strong> Nexa does not sell your data. Your watch history is encrypted and stored solely to provide your "Continue Watching" experience.</p>
             <p><strong>2. Content Disclaimer:</strong> Nexa is an interface. We do not host content. All streams are fetched from third-party APIs.</p>
-            <p><strong>3. Minor Safety (COPPA/GDPR-K):</strong> If you are under 13, a parent or legal guardian must consent to your use of this service. We do not use targeted advertising for minors.</p>
-            <p><strong>4. Fair Use:</strong> Freemium accounts are limited to 4 movies and 20 episodes per 24-hour cycle to preserve server bandwidth.</p>
+            <p><strong>3. Minor Safety (COPPA/GDPR-K):</strong> If you are under 13, a parent or legal guardian must consent to your use of this service.</p>
+            <p><strong>4. Fair Use:</strong> Freemium accounts are limited to 4 movies and 20 episodes per 24-hour cycle.</p>
         </div>
-        
         <div class="consent-checks">
-            <label class="checkbox-row">
-                <input type="checkbox" id="chk-tos" required>
-                <span>I have read and agree to the Terms & Privacy Policy.</span>
-            </label>
-            <label class="checkbox-row">
-                <input type="checkbox" id="chk-minor">
-                <span>I am under 13 years old.</span>
-            </label>
-            <div id="guardian-box" class="hidden">
-                <input type="text" id="g-name" placeholder="Parent / Guardian Full Name">
-            </div>
+            <label class="checkbox-row"><input type="checkbox" id="chk-tos" required><span>I have read and agree to the Terms & Privacy Policy.</span></label>
+            <label class="checkbox-row"><input type="checkbox" id="chk-minor"><span>I am under 13 years old.</span></label>
+            <div id="guardian-box" class="hidden"><input type="text" id="g-name" placeholder="Parent / Guardian Full Name"></div>
         </div>
-        
         <button id="btn-accept-tos" class="btn-primary">Accept & Continue</button>
         <p id="tos-error" class="error"></p>
     </div>
 
-    <!-- INSTRUCTIONS -->
     <div id="instructions-card" class="card hidden">
         <h2 class="glow-text">Welcome to Nexa</h2>
         <ul class="instructions">
             <li><span class="icon">🔍</span> Use the search bar to find movies and TV shows.</li>
-            <li><span class="icon">▶️</span> Click any card to open the player. If one source fails, use the source buttons below the player.</li>
-            <li><span class="icon">🕒</span> Your progress is saved automatically to "Continue Watching".</li>
-            <li><span class="icon">🛡️</span> Freemium users: Quotas reset every 24 hours.</li>
-            <li><span class="icon">👑</span> Owners: Access the Command Center via the top-right key icon.</li>
+            <li><span class="icon">▶️</span> Click any card to open the player. Switch sources if one fails.</li>
+            <li><span class="icon">🕒</span> Progress saves automatically. Unwatched items clear after 15 days.</li>
+            <li><span class="icon">⚙️</span> Change your password anytime via the Settings button.</li>
         </ul>
         <button id="btn-close-instructions" class="btn-primary">Start Watching</button>
     </div>
@@ -81,18 +67,16 @@
         <div class="nav-right">
             <input type="text" id="search" placeholder="Search Nexa...">
             <span id="quota-pill" class="pill hidden">0/4</span>
-            <button id="owner-btn" class="icon-btn hidden" title="Owner Command Center">👑</button>
+            <button id="settings-btn" class="nav-icon-btn" title="Settings">⚙️</button>
+            <button id="owner-btn" class="nav-icon-btn hidden" title="Command Center">👑</button>
             <span id="user-display" class="user-tag">User</span>
             <button id="logout-btn" class="btn-outline">Exit</button>
         </div>
     </nav>
 
     <main class="container">
-        <!-- HERO -->
         <section id="hero" class="hero hidden">
-            <div class="hero-bg">
-                <img id="hero-img" src="" alt="">
-            </div>
+            <div class="hero-bg"><img id="hero-img" src="" alt=""></div>
             <div class="hero-content">
                 <h2 id="hero-title"></h2>
                 <p id="hero-plot"></p>
@@ -100,18 +84,15 @@
             </div>
         </section>
 
-        <!-- CONTINUE WATCHING -->
         <section id="continue-section" class="hidden">
             <h3 class="section-title">Continue Watching</h3>
             <div id="continue-row" class="rail"></div>
         </section>
 
-        <!-- CONTENT ROWS -->
         <section id="content-section">
             <div id="content-grid"></div>
         </section>
 
-        <!-- SEARCH RESULTS -->
         <section id="results-sec" class="hidden">
             <h3 class="section-title">Search Results</h3>
             <div id="results" class="grid"></div>
@@ -133,12 +114,25 @@
             <span class="src-label">Sources:</span>
             <div id="p-sources" class="chips"></div>
         </div>
-        
-        <!-- EPISODE SELECTOR -->
         <div id="ep-sec" class="hidden">
             <h4>Episodes</h4>
             <div id="season-tabs" class="chips"></div>
             <div id="ep-list" class="ep-grid"></div>
+        </div>
+    </div>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div id="settings-modal" class="modal hidden">
+    <div class="modal-content glass small-modal">
+        <button id="close-settings" class="close-x">&times;</button>
+        <h2 class="glow-text">Account Settings</h2>
+        <div class="settings-group">
+            <h3>Change Password</h3>
+            <input type="password" id="set-current-pass" placeholder="Current Password">
+            <input type="password" id="set-new-pass" placeholder="New Password">
+            <button id="btn-change-pass" class="btn-primary">Update Password</button>
+            <p id="settings-msg" class="msg"></p>
         </div>
     </div>
 </div>
@@ -150,28 +144,17 @@
         <div class="owner-header">
             <h2 class="glow-text">⚡ Command Center</h2>
             <div class="owner-stats">
-                <div class="stat-box">
-                    <span id="stat-users" class="stat-num">0</span>
-                    <span class="stat-label">Users</span>
-                </div>
-                <div class="stat-box">
-                    <span id="stat-minors" class="stat-num">0</span>
-                    <span class="stat-label">Minors</span>
-                </div>
-                <div class="stat-box">
-                    <span id="stat-banned" class="stat-num">0</span>
-                    <span class="stat-label">Banned</span>
-                </div>
+                <div class="stat-box"><span id="stat-users" class="stat-num">0</span><span class="stat-label">Users</span></div>
+                <div class="stat-box"><span id="stat-minors" class="stat-num">0</span><span class="stat-label">Minors</span></div>
+                <div class="stat-box"><span id="stat-banned" class="stat-num">0</span><span class="stat-label">Banned</span></div>
             </div>
         </div>
         
         <div class="tabs">
             <button class="tab-btn active" data-tab="users">👥 Users</button>
-            <button class="tab-btn" data-tab="health">🖥️ Health</button>
             <button class="tab-btn" data-tab="logs">📋 Logs</button>
         </div>
 
-        <!-- USERS TAB -->
         <div id="tab-users" class="tab-content">
             <div class="admin-form glass-inner">
                 <input type="text" id="new-user" placeholder="Username">
@@ -185,16 +168,30 @@
             <div id="user-list" class="user-grid"></div>
         </div>
 
-        <!-- HEALTH TAB -->
-        <div id="tab-health" class="tab-content hidden">
-            <div id="health-stats" class="stats-grid"></div>
-            <div id="provider-status" class="provider-list"></div>
-        </div>
-
-        <!-- LOGS TAB -->
         <div id="tab-logs" class="tab-content hidden">
             <div id="audit-list" class="audit-log"></div>
         </div>
+    </div>
+</div>
+
+<!-- CHANGELOG MODAL (Shows on every login) -->
+<div id="changelog-modal" class="modal hidden">
+    <div class="modal-content glass small-modal">
+        <h2 class="glow-text">🚀 What's New in Nexa</h2>
+        <div class="changelog-body">
+            <h4>v3.0.0 Update</h4>
+            <ul>
+                <li><span class="tag-new">NEW</span> Dynamic Source Resolver: Providers now auto-detect working domains. No more dead links.</li>
+                <li><span class="tag-new">NEW</span> Account Settings: You can now change your password directly from the UI.</li>
+                <li><span class="tag-new">NEW</span> Auto-Cleanup: Movies/shows untouched for 15 days are automatically removed from Continue Watching to save space.</li>
+                <li><span class="tag-fix">FIX</span> Quota System: Premium and Owner accounts no longer get blocked by freemium limits.</li>
+                <li><span class="tag-fix">FIX</span> Duplicate Cards: Switching providers no longer duplicates movies in your Continue Watching list.</li>
+                <li><span class="tag-fix">FIX</span> Layout Scroll: Fixed the bug where you had to scroll down past empty space to see the website.</li>
+                <li><span class="tag-new">NEW</span> Owner Controls: Admins can now permanently delete accounts or unban users.</li>
+                <li><span class="tag-ui">UI</span> Complete visual overhaul with purple neon theme, better buttons, and compact movie cards.</li>
+            </ul>
+        </div>
+        <button id="btn-close-changelog" class="btn-primary">Got It</button>
     </div>
 </div>
 
