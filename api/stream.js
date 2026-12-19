@@ -1,56 +1,64 @@
+// ═══════════════════════════════════════════
+// KNOWN DIRECT PROVIDERS (updated domains)
+// ═══════════════════════════════════════════
+const DIRECT_PROVIDERS = [
+    { id: 'vidrock',  name: 'VidRock',  domains: ['vidrock.net', 'vidrock.online', 'vidrock.to'] },
+    { id: 'vidlink',  name: 'VidLink',  domains: ['vidlink.pro', 'vidlink.to', 'vidlink.io'] },
+    { id: 'vidfast',  name: 'VidFast',  domains: ['vidfast.vc', 'vidfast.pro', 'vidfast.to'] },
+    { id: 'vidcore',  name: 'VidCore',  domains: ['vidcore.io', 'vidcore.pro', 'vidcore.to'] },
+    { id: 'vidbolt',  name: 'VidBolt',  domains: ['vidbolt.pro', 'vidbolt.to', 'vidbolt.io'] },
+    { id: 'fmov',     name: 'Fmov',     domains: ['fmov.my', 'fmov.to', 'fmov.pro'] },
+    { id: 'primesrc', name: 'PrimeSRC', domains: ['primesrc.me', 'primesrc.pro', 'primesrc.to'] },
+    { id: '0vidads',  name: '0vidads',  domains: ['0vidads.top', '0vidads.to', '0vidads.pro'] },
+];
+
 const BLOCKED_PATTERNS = [
     'ads', 'advertis', 'banner', 'pop', 'promo',
     'trailer', 'preview', 'sponsor', 'captcha', 'verify',
     'redirect', 'click', 'bet', 'casino', 'poker', 'slot',
-    'doubleclick', 'googlesyndication', 'adsterra', 'propeller',
-    'popunder', 'popads', 'juicyads', 'exoclick',
+    'doubleclick', 'googlesyndication', 'adsterra',
     'youtube.com', 'youtu.be', 'dailymotion', 'vimeo',
     'facebook.com', 'twitter.com', 'tiktok.com'
 ];
 
-const VALID_EMBED_PATTERNS = [
-    '/embed/', '/movie/', '/tv/', '/watch/', '/play/',
-    '/stream/', '/video/', '/v/', '/e/', '/iframe/',
-    '/directstream', '/player/'
-];
+function buildDirectUrl(provider, domain, tmdbId, type, season, episode) {
+    const base = `https://${domain}`;
+    const pid = provider.id;
 
-// Known streaming domains that are safe to accept without tmdbId check
-const TRUSTED_DOMAINS = [
-    'vidrock', 'vidlink', 'vidfast', 'vidcore', 'vidbolt',
-    'fmov', 'primesrc', 'atlantic', '0vidads',
-    'vidsrc', 'multiembed', '2embed', 'autoembed', 'embed',
-    'streamtape', 'dood', 'mixdrop', 'filemoon', 'voe',
-    'upstream', 'streamwish', 'vidcloud', 'rabbitstream',
-    'hydrax', 'ok.ru', 'rutube'
-];
+    if (type === 'movie') {
+        switch (pid) {
+            case 'vidrock': return `${base}/embed/movie/${tmdbId}`;
+            case 'vidfast':
+            case 'vidcore': return `${base}/movie/${tmdbId}?autoPlay=true`;
+            case 'vidlink':
+            case 'vidbolt': return `${base}/movie/${tmdbId}`;
+            case 'fmov': return `${base}/embed/movie/${tmdbId}`;
+            case 'primesrc': return `${base}/embed/movie?tmdb=${tmdbId}`;
+            case '0vidads': return `${base}/embed/movie/${tmdbId}?nextEpisode=true&autoplayNextEpisode=true&episodeSelector=true&overlay=true&color=8B5CF6&branding=0vidads&subtitle=english&server=valstrax`;
+            default: return `${base}/movie/${tmdbId}`;
+        }
+    } else {
+        switch (pid) {
+            case 'vidrock': return `${base}/embed/tv/${tmdbId}/${season}/${episode}`;
+            case 'vidfast':
+            case 'vidcore': return `${base}/tv/${tmdbId}/${season}/${episode}?autoPlay=true`;
+            case 'vidlink':
+            case 'vidbolt': return `${base}/tv/${tmdbId}/${season}/${episode}`;
+            case 'fmov': return `${base}/embed/tv/${tmdbId}/${season}/${episode}`;
+            case 'primesrc': return `${base}/embed/tv?tmdb=${tmdbId}&season=${season}&episode=${episode}`;
+            case '0vidads': return `${base}/embed/tv/${tmdbId}/${season}/${episode}?nextEpisode=true&autoplayNextEpisode=true&episodeSelector=true&overlay=true&color=8B5CF6&branding=0vidads&subtitle=english&server=valstrax`;
+            default: return `${base}/tv/${tmdbId}/${season}/${episode}`;
+        }
+    }
+}
 
-function isValidEmbedUrl(url, tmdbId) {
+function isValidScrapedUrl(url) {
     try {
         const parsed = new URL(url);
         if (!parsed.protocol.startsWith('http')) return false;
-
         const lower = url.toLowerCase();
-        const hostname = parsed.hostname.toLowerCase();
-
-        // Block known garbage patterns
         if (BLOCKED_PATTERNS.some(p => lower.includes(p))) return false;
-
-        // Must contain at least one valid embed pattern
-        if (!VALID_EMBED_PATTERNS.some(p => lower.includes(p))) return false;
-
-        // If URL contains the tmdbId, it's definitely valid
-        if (tmdbId && lower.includes(String(tmdbId))) return true;
-
-        // If it's from a trusted streaming domain, accept it
-        // (these aggregators already loaded the correct movie page)
-        if (TRUSTED_DOMAINS.some(d => hostname.includes(d))) return true;
-
-        // For unknown domains, require the URL to have a meaningful path
-        // (at least 2 path segments, e.g., /embed/movie/12345)
-        const pathSegments = parsed.pathname.split('/').filter(s => s.length > 0);
-        if (pathSegments.length >= 2) return true;
-
-        return false;
+        return true;
     } catch {
         return false;
     }
@@ -72,42 +80,68 @@ export default async function handler(req, res) {
     if (!tmdbId || !type) return res.status(400).json({ error: 'missing_params' });
 
     const sources = [];
+
+    // ═══════════════════════════════════════════
+    // PHASE 1: Direct URL construction (fast, reliable)
+    // ═══════════════════════════════════════════
+    for (const provider of DIRECT_PROVIDERS) {
+        for (const domain of provider.domains) {
+            try {
+                const testUrl = `https://${domain}/`;
+                const controller = new AbortController();
+                const timeout = setTimeout(() => controller.abort(), 3000);
+
+                const response = await fetch(testUrl, {
+                    method: 'HEAD',
+                    signal: controller.signal,
+                    headers: { 'User-Agent': 'Mozilla/5.0' },
+                    redirect: 'follow'
+                });
+                clearTimeout(timeout);
+
+                if (response.status >= 200 && response.status < 400) {
+                    const embedUrl = buildDirectUrl(provider, domain, tmdbId, type, season, episode);
+                    sources.push({
+                        id: provider.id,
+                        name: provider.name,
+                        url: embedUrl
+                    });
+                    break; // Found a working domain for this provider, move to next provider
+                }
+            } catch {
+                continue; // Try next domain
+            }
+        }
+    }
+
+    // ═══════════════════════════════════════════
+    // PHASE 2: Scrape aggregators for extra sources
+    // ═══════════════════════════════════════════
     const headers = {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
         'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        'Accept-Language': 'en-US,en;q=0.9',
     };
 
-    const aggregatorUrls = [];
-
-    if (type === 'movie') {
-        aggregatorUrls.push(
+    const aggregatorUrls = type === 'movie'
+        ? [
             `https://vidsrc.to/embed/movie/${tmdbId}`,
             `https://vidsrc.xyz/embed/movie/${tmdbId}`,
-            `https://vidsrc.me/embed/movie/${tmdbId}`,
-            `https://vidsrc.cc/embed/movie/${tmdbId}`,
             `https://multiembed.mov/directstream.php?video_id=${tmdbId}&tmdb=1`,
             `https://2embed.cc/embed/movie/${tmdbId}`,
-            `https://autoembed.co/movie/${tmdbId}`,
             `https://embed.su/embed/movie/${tmdbId}`
-        );
-    } else {
-        aggregatorUrls.push(
+        ]
+        : [
             `https://vidsrc.to/embed/tv/${tmdbId}/${season}/${episode}`,
             `https://vidsrc.xyz/embed/tv/${tmdbId}/${season}/${episode}`,
-            `https://vidsrc.me/embed/tv/${tmdbId}/${season}/${episode}`,
-            `https://vidsrc.cc/embed/tv/${tmdbId}/${season}/${episode}`,
             `https://multiembed.mov/directstream.php?video_id=${tmdbId}&tmdb=0&s=${season}&e=${episode}`,
             `https://2embed.cc/embed/tv/${tmdbId}/${season}/${episode}`,
-            `https://autoembed.co/tv/${tmdbId}/${season}/${episode}`,
             `https://embed.su/embed/tv/${tmdbId}/${season}/${episode}`
-        );
-    }
+        ];
 
     for (const aggUrl of aggregatorUrls) {
         try {
             const controller = new AbortController();
-            const timeout = setTimeout(() => controller.abort(), 5000);
+            const timeout = setTimeout(() => controller.abort(), 4000);
 
             const response = await fetch(aggUrl, {
                 headers,
@@ -119,8 +153,6 @@ export default async function handler(req, res) {
             if (!response.ok) continue;
 
             const html = await response.text();
-
-            // Extract all iframe sources
             const iframeRegex = /<iframe[^>]+(?:src|data-src|data-lazy-src)=["']([^"']+)["'][^>]*>/gi;
             let match;
 
@@ -128,58 +160,39 @@ export default async function handler(req, res) {
                 let url = match[1].trim();
                 if (url.startsWith('//')) url = `https:${url}`;
                 if (url.startsWith('/')) {
-                    try {
-                        const base = new URL(aggUrl);
-                        url = `${base.origin}${url}`;
-                    } catch { continue; }
+                    try { url = `${new URL(aggUrl).origin}${url}`; } catch { continue; }
                 }
                 if (!url.startsWith('http')) continue;
-                if (!isValidEmbedUrl(url, tmdbId)) continue;
+                if (!isValidScrapedUrl(url)) continue;
                 if (sources.some(s => s.url === url)) continue;
 
                 sources.push({
-                    id: `src_${sources.length}`,
+                    id: `agg_${sources.length}`,
                     name: extractName(url),
                     url: url
                 });
             }
 
-            // Also check data attributes, JSON-embedded URLs, and script sources
-            const dataUrlRegex = /(?:data-embed|data-src|data-url|data-href|src|url)["\s:=]+["'](https?:\/\/[^"']+)["']/gi;
+            // Also check data attributes and JSON URLs
+            const dataUrlRegex = /(?:data-embed|data-src|data-url|data-href)["\s:=]+["'](https?:\/\/[^"']+)["']/gi;
             while ((match = dataUrlRegex.exec(html)) !== null) {
                 let url = match[1].trim();
-                if (!isValidEmbedUrl(url, tmdbId)) continue;
+                if (!isValidScrapedUrl(url)) continue;
                 if (sources.some(s => s.url === url)) continue;
 
                 sources.push({
-                    id: `src_${sources.length}`,
+                    id: `agg_${sources.length}`,
                     name: extractName(url),
                     url: url
                 });
             }
 
-            // Look for URLs inside JSON/script blocks (some aggregators embed them this way)
-            const jsonUrlRegex = /["'](https?:\/\/[^"']*(?:embed|movie|tv|stream|play)[^"']*?)["']/gi;
-            while ((match = jsonUrlRegex.exec(html)) !== null) {
-                let url = match[1].trim();
-                if (!isValidEmbedUrl(url, tmdbId)) continue;
-                if (sources.some(s => s.url === url)) continue;
-
-                sources.push({
-                    id: `src_${sources.length}`,
-                    name: extractName(url),
-                    url: url
-                });
-            }
-
-            // NO break — scrape ALL aggregators
-
-        } catch (err) {
+        } catch {
             continue;
         }
     }
 
-    // Deduplicate by URL
+    // Deduplicate
     const uniqueSources = Array.from(new Map(sources.map(s => [s.url, s])).values());
 
     res.setHeader('Cache-Control', 's-maxage=900, stale-while-revalidate=1800');
