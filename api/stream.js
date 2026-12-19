@@ -3,12 +3,25 @@ const BLOCKED_PATTERNS = [
     'trailer', 'preview', 'sponsor', 'captcha', 'verify',
     'redirect', 'click', 'bet', 'casino', 'poker', 'slot',
     'doubleclick', 'googlesyndication', 'adsterra', 'propeller',
-    'popunder', 'popads', 'juicyads', 'exoclick'
+    'popunder', 'popads', 'juicyads', 'exoclick',
+    'youtube.com', 'youtu.be', 'dailymotion', 'vimeo',
+    'facebook.com', 'twitter.com', 'tiktok.com'
 ];
 
 const VALID_EMBED_PATTERNS = [
     '/embed/', '/movie/', '/tv/', '/watch/', '/play/',
-    '/stream/', '/video/', '/v/', '/e/'
+    '/stream/', '/video/', '/v/', '/e/', '/iframe/',
+    '/directstream', '/player/'
+];
+
+// Known streaming domains that are safe to accept without tmdbId check
+const TRUSTED_DOMAINS = [
+    'vidrock', 'vidlink', 'vidfast', 'vidcore', 'vidbolt',
+    'fmov', 'primesrc', 'atlantic', '0vidads',
+    'vidsrc', 'multiembed', '2embed', 'autoembed', 'embed',
+    'streamtape', 'dood', 'mixdrop', 'filemoon', 'voe',
+    'upstream', 'streamwish', 'vidcloud', 'rabbitstream',
+    'hydrax', 'ok.ru', 'rutube'
 ];
 
 function isValidEmbedUrl(url, tmdbId) {
@@ -17,18 +30,27 @@ function isValidEmbedUrl(url, tmdbId) {
         if (!parsed.protocol.startsWith('http')) return false;
 
         const lower = url.toLowerCase();
+        const hostname = parsed.hostname.toLowerCase();
 
-        // Block known garbage
+        // Block known garbage patterns
         if (BLOCKED_PATTERNS.some(p => lower.includes(p))) return false;
 
         // Must contain at least one valid embed pattern
         if (!VALID_EMBED_PATTERNS.some(p => lower.includes(p))) return false;
 
-        // CRITICAL: The URL must contain the actual tmdbId we requested
-        // This prevents wrong movies like "I Play Rocky" from being served
-        if (tmdbId && !lower.includes(String(tmdbId))) return false;
+        // If URL contains the tmdbId, it's definitely valid
+        if (tmdbId && lower.includes(String(tmdbId))) return true;
 
-        return true;
+        // If it's from a trusted streaming domain, accept it
+        // (these aggregators already loaded the correct movie page)
+        if (TRUSTED_DOMAINS.some(d => hostname.includes(d))) return true;
+
+        // For unknown domains, require the URL to have a meaningful path
+        // (at least 2 path segments, e.g., /embed/movie/12345)
+        const pathSegments = parsed.pathname.split('/').filter(s => s.length > 0);
+        if (pathSegments.length >= 2) return true;
+
+        return false;
     } catch {
         return false;
     }
@@ -112,9 +134,8 @@ export default async function handler(req, res) {
                     } catch { continue; }
                 }
                 if (!url.startsWith('http')) continue;
-
-                // Validate URL contains our tmdbId
                 if (!isValidEmbedUrl(url, tmdbId)) continue;
+                if (sources.some(s => s.url === url)) continue;
 
                 sources.push({
                     id: `src_${sources.length}`,
@@ -123,8 +144,8 @@ export default async function handler(req, res) {
                 });
             }
 
-            // Also check data attributes and script-embedded URLs
-            const dataUrlRegex = /(?:data-embed|data-src|data-url|src)["\s:=]+["'](https?:\/\/[^"']+)["']/gi;
+            // Also check data attributes, JSON-embedded URLs, and script sources
+            const dataUrlRegex = /(?:data-embed|data-src|data-url|data-href|src|url)["\s:=]+["'](https?:\/\/[^"']+)["']/gi;
             while ((match = dataUrlRegex.exec(html)) !== null) {
                 let url = match[1].trim();
                 if (!isValidEmbedUrl(url, tmdbId)) continue;
@@ -137,7 +158,21 @@ export default async function handler(req, res) {
                 });
             }
 
-            // NO break here — scrape ALL aggregators
+            // Look for URLs inside JSON/script blocks (some aggregators embed them this way)
+            const jsonUrlRegex = /["'](https?:\/\/[^"']*(?:embed|movie|tv|stream|play)[^"']*?)["']/gi;
+            while ((match = jsonUrlRegex.exec(html)) !== null) {
+                let url = match[1].trim();
+                if (!isValidEmbedUrl(url, tmdbId)) continue;
+                if (sources.some(s => s.url === url)) continue;
+
+                sources.push({
+                    id: `src_${sources.length}`,
+                    name: extractName(url),
+                    url: url
+                });
+            }
+
+            // NO break — scrape ALL aggregators
 
         } catch (err) {
             continue;
