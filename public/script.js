@@ -34,7 +34,11 @@ const ROWS = {
 async function apiCall(path, opts = {}) {
     const res = await fetch(API + path, {
         ...opts,
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(opts.headers || {}) }
+        headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            ...(opts.headers || {})
+        }
     });
     if (res.status === 401) { signOut(); throw new Error('unauthorized'); }
     const data = await res.json().catch(() => ({}));
@@ -53,7 +57,10 @@ $('login-form').addEventListener('submit', async e => {
     e.preventDefault();
     $('l-error').textContent = '';
     try {
-        const data = await apiCall('/login', { method: 'POST', body: JSON.stringify({ username: $('l-user').value.trim(), password: $('l-pass').value }) });
+        const data = await apiCall('/login', {
+            method: 'POST',
+            body: JSON.stringify({ username: $('l-user').value.trim(), password: $('l-pass').value })
+        });
         token = data.token;
         localStorage.setItem('nexa_token', token);
         me = data.user;
@@ -106,10 +113,7 @@ async function boot() {
     $('user-display').textContent = me.username;
     $('owner-btn').classList.toggle('hidden', me.role !== 'owner');
     paintQuota();
-    
-    // Show changelog on every login
     $('changelog-modal').classList.remove('hidden');
-    
     await loadHome();
 }
 
@@ -170,7 +174,11 @@ async function loadRows() {
     host.innerHTML = '';
     for (const cfg of ROWS[mode]) {
         try {
-            const data = await tmdb(cfg.path, { sort_by: 'popularity.desc', with_original_language: currentLang === 'hi' ? 'hi' : 'en', ...cfg.q });
+            const data = await tmdb(cfg.path, {
+                sort_by: 'popularity.desc',
+                with_original_language: currentLang === 'hi' ? 'hi' : 'en',
+                ...cfg.q
+            });
             const items = (data.results || []).filter(r => r.poster_path).slice(0, 14);
             if (!items.length) continue;
             const sec = document.createElement('section');
@@ -236,11 +244,16 @@ document.querySelectorAll('.nav-btn').forEach(btn => {
 async function resolveSources() {
     $('p-sources').innerHTML = '<span style="color:var(--dim)">Finding live sources...</span>';
     try {
-        const params = new URLSearchParams({ tmdbId: ctx.id, type: ctx.type, season: ctx.season, episode: ctx.episode, imdbId: ctx.imdb || '' });
+        const params = new URLSearchParams({
+            tmdbId: ctx.id,
+            type: ctx.type,
+            season: ctx.season,
+            episode: ctx.episode
+        });
         const res = await fetch(`${API}/stream?${params}`);
         const data = await res.json();
         if (!res.ok || !data.sources || data.sources.length === 0) {
-            $('p-sources').innerHTML = '<span style="color:var(--danger)">No sources found.</span>';
+            $('p-sources').innerHTML = '<span style="color:var(--danger)">No sources found. Try again later.</span>';
             LIVE_SOURCES = [];
             return;
         }
@@ -257,7 +270,10 @@ async function resolveSources() {
 function paintSources() {
     const host = $('p-sources');
     host.innerHTML = '';
-    if (LIVE_SOURCES.length === 0) { host.innerHTML = '<span style="color:var(--danger)">No sources available.</span>'; return; }
+    if (LIVE_SOURCES.length === 0) {
+        host.innerHTML = '<span style="color:var(--danger)">No sources available.</span>';
+        return;
+    }
     LIVE_SOURCES.forEach(source => {
         const b = document.createElement('button');
         b.className = 'chip' + (source.id === ctx.provider ? ' on' : '');
@@ -265,7 +281,7 @@ function paintSources() {
         b.onclick = () => {
             ctx.provider = source.id;
             paintSources();
-            mountFrame(); // Just swaps iframe src, DOES NOT call play() again
+            mountFrame();
         };
         host.appendChild(b);
     });
@@ -275,7 +291,17 @@ function paintSources() {
 async function openDetail(item, type, seed = {}) {
     try {
         const details = await tmdb(`${type}/${item.id}`, { append_to_response: 'external_ids' });
-        ctx = { id: item.id, imdb: details.external_ids?.imdb_id || null, type, season: seed.season || 1, episode: seed.episode || 1, title: details.title || details.name, poster: details.poster_path, provider: null, claimed: null };
+        ctx = {
+            id: item.id,
+            imdb: details.external_ids?.imdb_id || null,
+            type,
+            season: seed.season || 1,
+            episode: seed.episode || 1,
+            title: details.title || details.name,
+            poster: details.poster_path,
+            provider: null,
+            claimed: null
+        };
 
         $('p-title').textContent = ctx.title;
         $('p-meta').innerHTML = '';
@@ -286,7 +312,11 @@ async function openDetail(item, type, seed = {}) {
         if (type === 'movie' && details.runtime) facts.push(`${details.runtime} min`);
         if (type === 'tv' && details.number_of_seasons) facts.push(`${details.number_of_seasons} seasons`);
         (details.genres || []).slice(0, 3).forEach(g => facts.push(g.name));
-        facts.forEach(f => { const span = document.createElement('span'); span.textContent = f; $('p-meta').appendChild(span); });
+        facts.forEach(f => {
+            const span = document.createElement('span');
+            span.textContent = f;
+            $('p-meta').appendChild(span);
+        });
 
         $('p-iframe').src = '';
         $('p-loading').classList.remove('hidden');
@@ -333,7 +363,10 @@ async function play() {
 
     if (ctx.claimed !== key) {
         try {
-            await apiCall('/limits', { method: 'POST', body: JSON.stringify({ kind, tmdbId: ctx.id, season: ctx.season, episode: ctx.episode }) });
+            await apiCall('/limits', {
+                method: 'POST',
+                body: JSON.stringify({ kind, tmdbId: ctx.id, season: ctx.season, episode: ctx.episode })
+            });
             ctx.claimed = key;
             const freshMe = await apiCall('/me');
             me = { ...me, ...freshMe };
@@ -347,26 +380,39 @@ async function play() {
     }
 
     mountFrame();
-
-    apiCall('/history', {
-        method: 'POST',
-        body: JSON.stringify({ tmdbId: ctx.id, type: ctx.type, title: ctx.title, poster_path: ctx.poster, season: ctx.type === 'tv' ? ctx.season : null, episode: ctx.type === 'tv' ? ctx.episode : null, provider: ctx.provider })
-    }).then(loadContinue).catch(() => {});
 }
 
 function mountFrame() {
     $('p-loading').classList.remove('hidden');
     const iframe = $('p-iframe');
     iframe.src = '';
+
     const source = LIVE_SOURCES.find(s => s.id === ctx.provider);
     if (!source || !source.url) {
         $('p-loading').classList.add('hidden');
         $('p-sources').innerHTML = '<span style="color:var(--danger)">Source URL missing. Try another.</span>';
         return;
     }
+
+    // Save history ONLY after iframe loads successfully
+    iframe.onload = () => {
+        $('p-loading').classList.add('hidden');
+        apiCall('/history', {
+            method: 'POST',
+            body: JSON.stringify({
+                tmdbId: ctx.id,
+                type: ctx.type,
+                title: ctx.title,
+                poster_path: ctx.poster,
+                season: ctx.type === 'tv' ? ctx.season : 0,
+                episode: ctx.type === 'tv' ? ctx.episode : 0,
+                provider: ctx.provider
+            })
+        }).then(loadContinue).catch(() => {});
+    };
+
     iframe.src = source.url;
-    iframe.onload = () => $('p-loading').classList.add('hidden');
-    setTimeout(() => $('p-loading').classList.add('hidden'), 6000);
+    setTimeout(() => $('p-loading').classList.add('hidden'), 8000);
 }
 
 async function resume(h) {
@@ -434,7 +480,7 @@ async function loadDashboard() {
         $('stat-users').textContent = data.users.length;
         $('stat-minors').textContent = data.users.filter(u => u.is_minor).length;
         $('stat-banned').textContent = data.users.filter(u => u.role === 'banned').length;
-        
+
         const userList = $('user-list');
         userList.innerHTML = '';
         data.users.forEach(u => {
@@ -452,7 +498,9 @@ async function loadDashboard() {
                 </div>
                 <div class="user-card-actions">
                     ${u.role !== 'owner' ? `
-                        ${u.role === 'banned' ? `<button class="action-btn success" onclick="adminAction('update_role', ${u.id}, 'freemium')">✅ Unban</button>` : `<button class="action-btn danger" onclick="adminAction('update_role', ${u.id}, 'banned')">🚫 Ban</button>`}
+                        ${u.role === 'banned'
+                            ? `<button class="action-btn success" onclick="adminAction('update_role', ${u.id}, 'freemium')">✅ Unban</button>`
+                            : `<button class="action-btn danger" onclick="adminAction('update_role', ${u.id}, 'banned')">🚫 Ban</button>`}
                         <button class="action-btn" onclick="adminAction('update_role', ${u.id}, '${u.role === 'premium' ? 'freemium' : 'premium'}')">${u.role === 'premium' ? '📺 Downgrade' : '⭐ Premium'}</button>
                         <button class="action-btn" onclick="adminAction('reset_quota', ${u.id})">🔄 Reset Quota</button>
                         <button class="action-btn danger" onclick="adminAction('delete_user', ${u.id})">🗑️ Delete Forever</button>
@@ -460,7 +508,7 @@ async function loadDashboard() {
                 </div>`;
             userList.appendChild(card);
         });
-        
+
         const auditList = $('audit-list');
         auditList.innerHTML = data.logs.map(log => `
             <div class="log-entry">
