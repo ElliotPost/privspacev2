@@ -394,7 +394,6 @@ function mountFrame() {
         return;
     }
 
-    // Save history ONLY after iframe loads successfully
     iframe.onload = () => {
         $('p-loading').classList.add('hidden');
         apiCall('/history', {
