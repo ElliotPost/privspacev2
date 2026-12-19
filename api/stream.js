@@ -25,7 +25,7 @@ function isValidEmbedUrl(url, tmdbId) {
         if (!VALID_EMBED_PATTERNS.some(p => lower.includes(p))) return false;
 
         // CRITICAL: The URL must contain the actual tmdbId we requested
-        // This prevents "I Play Rocky" or any other default movie from being served
+        // This prevents wrong movies like "I Play Rocky" from being served
         if (tmdbId && !lower.includes(String(tmdbId))) return false;
 
         return true;
@@ -113,7 +113,7 @@ export default async function handler(req, res) {
                 }
                 if (!url.startsWith('http')) continue;
 
-                // THE KEY FIX: validate URL contains our tmdbId
+                // Validate URL contains our tmdbId
                 if (!isValidEmbedUrl(url, tmdbId)) continue;
 
                 sources.push({
@@ -137,14 +137,14 @@ export default async function handler(req, res) {
                 });
             }
 
-            if (sources.length > 0) break;
+            // NO break here — scrape ALL aggregators
 
         } catch (err) {
             continue;
         }
     }
 
-    // Deduplicate
+    // Deduplicate by URL
     const uniqueSources = Array.from(new Map(sources.map(s => [s.url, s])).values());
 
     res.setHeader('Cache-Control', 's-maxage=900, stale-while-revalidate=1800');
