@@ -1,165 +1,152 @@
-// Hybrid Stream Resolver
-// Phase 1: Hit aggregator sites that already track live providers
-// Phase 2: DNS probe as fallback
-
-const AGGREGATORS = [
-    { id: 'vidsrc_to', base: 'https://vidsrc.to' },
-    { id: 'vidsrc_me', base: 'https://vidsrc.me' },
-    { id: 'vidsrc_cc', base: 'https://vidsrc.cc' },
-    { id: 'multiembed', base: 'https://multiembed.mov' },
-    { id: '2embed', base: 'https://2embed.cc' },
-    { id: 'autoembed', base: 'https://autoembed.co' },
-    { id: 'embed_su', base: 'https://embed.su' }
+const BLOCKED_PATTERNS = [
+    'ads', 'advertis', 'banner', 'pop', 'promo',
+    'trailer', 'preview', 'sponsor', 'captcha', 'verify',
+    'redirect', 'click', 'bet', 'casino', 'poker', 'slot',
+    'doubleclick', 'googlesyndication', 'adsterra', 'propeller',
+    'popunder', 'popads', 'juicyads', 'exoclick'
 ];
 
-const PROVIDER_BASES = [
-    'vidrock', 'vidlink', 'vidfast', 'vidcore', 'vidbolt',
-    'fmov', 'primesrc', 'atlantic', '0vidads'
+const VALID_EMBED_PATTERNS = [
+    '/embed/', '/movie/', '/tv/', '/watch/', '/play/',
+    '/stream/', '/video/', '/v/', '/e/'
 ];
 
-const TLDS = ['.to', '.pro', '.vc', '.cc', '.st', '.io', '.my', '.me', '.top', '.net', '.co', '.xyz', '.lol'];
+function isValidEmbedUrl(url, tmdbId) {
+    try {
+        const parsed = new URL(url);
+        if (!parsed.protocol.startsWith('http')) return false;
 
-// In-memory cache (persists across warm serverless invocations)
-let cache = { data: null, timestamp: 0 };
-const CACHE_MS = 4 * 60 * 60 * 1000; // 4 hours
+        const lower = url.toLowerCase();
+
+        // Block known garbage
+        if (BLOCKED_PATTERNS.some(p => lower.includes(p))) return false;
+
+        // Must contain at least one valid embed pattern
+        if (!VALID_EMBED_PATTERNS.some(p => lower.includes(p))) return false;
+
+        // CRITICAL: The URL must contain the actual tmdbId we requested
+        // This prevents "I Play Rocky" or any other default movie from being served
+        if (tmdbId && !lower.includes(String(tmdbId))) return false;
+
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+function extractName(url) {
+    try {
+        const host = new URL(url).hostname.replace('www.', '').split('.')[0];
+        return host.charAt(0).toUpperCase() + host.slice(1);
+    } catch {
+        return 'Unknown';
+    }
+}
 
 export default async function handler(req, res) {
     if (req.method !== 'GET') return res.status(405).json({ error: 'method_not_allowed' });
 
-    const { tmdbId, type, season, episode, imdbId } = req.query;
+    const { tmdbId, type, season, episode } = req.query;
     if (!tmdbId || !type) return res.status(400).json({ error: 'missing_params' });
 
-    // Return cache if fresh
-    if (cache.data && Date.now() - cache.timestamp < CACHE_MS) {
-        res.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate=86400');
-        return res.json(cache.data);
+    const sources = [];
+    const headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.9',
+    };
+
+    const aggregatorUrls = [];
+
+    if (type === 'movie') {
+        aggregatorUrls.push(
+            `https://vidsrc.to/embed/movie/${tmdbId}`,
+            `https://vidsrc.xyz/embed/movie/${tmdbId}`,
+            `https://vidsrc.me/embed/movie/${tmdbId}`,
+            `https://vidsrc.cc/embed/movie/${tmdbId}`,
+            `https://multiembed.mov/directstream.php?video_id=${tmdbId}&tmdb=1`,
+            `https://2embed.cc/embed/movie/${tmdbId}`,
+            `https://autoembed.co/movie/${tmdbId}`,
+            `https://embed.su/embed/movie/${tmdbId}`
+        );
+    } else {
+        aggregatorUrls.push(
+            `https://vidsrc.to/embed/tv/${tmdbId}/${season}/${episode}`,
+            `https://vidsrc.xyz/embed/tv/${tmdbId}/${season}/${episode}`,
+            `https://vidsrc.me/embed/tv/${tmdbId}/${season}/${episode}`,
+            `https://vidsrc.cc/embed/tv/${tmdbId}/${season}/${episode}`,
+            `https://multiembed.mov/directstream.php?video_id=${tmdbId}&tmdb=0&s=${season}&e=${episode}`,
+            `https://2embed.cc/embed/tv/${tmdbId}/${season}/${episode}`,
+            `https://autoembed.co/tv/${tmdbId}/${season}/${episode}`,
+            `https://embed.su/embed/tv/${tmdbId}/${season}/${episode}`
+        );
     }
 
-    const sources = [];
-
-    // ═══════════════════════════════════════════
-    // PHASE 1: Aggregator sites
-    // ═══════════════════════════════════════════
-    for (const agg of AGGREGATORS) {
+    for (const aggUrl of aggregatorUrls) {
         try {
-            let url = '';
-            if (type === 'movie') {
-                url = `${agg.base}/embed/movie/${tmdbId}`;
-            } else {
-                url = `${agg.base}/embed/tv/${tmdbId}/${season}/${episode}`;
-            }
-
             const controller = new AbortController();
-            const timeout = setTimeout(() => controller.abort(), 4000);
+            const timeout = setTimeout(() => controller.abort(), 5000);
 
-            const response = await fetch(url, {
+            const response = await fetch(aggUrl, {
+                headers,
                 signal: controller.signal,
-                headers: {
-                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-                    'Accept': 'text/html,application/xhtml+xml'
-                },
                 redirect: 'follow'
             });
-
             clearTimeout(timeout);
 
-            if (response.ok) {
+            if (!response.ok) continue;
+
+            const html = await response.text();
+
+            // Extract all iframe sources
+            const iframeRegex = /<iframe[^>]+(?:src|data-src|data-lazy-src)=["']([^"']+)["'][^>]*>/gi;
+            let match;
+
+            while ((match = iframeRegex.exec(html)) !== null) {
+                let url = match[1].trim();
+                if (url.startsWith('//')) url = `https:${url}`;
+                if (url.startsWith('/')) {
+                    try {
+                        const base = new URL(aggUrl);
+                        url = `${base.origin}${url}`;
+                    } catch { continue; }
+                }
+                if (!url.startsWith('http')) continue;
+
+                // THE KEY FIX: validate URL contains our tmdbId
+                if (!isValidEmbedUrl(url, tmdbId)) continue;
+
                 sources.push({
-                    id: agg.id,
-                    name: agg.base.replace('https://', '').split('.')[0],
+                    id: `src_${sources.length}`,
+                    name: extractName(url),
                     url: url
                 });
-                console.log(`[STREAM] ✓ Aggregator alive: ${agg.id}`);
             }
-        } catch (err) {
-            console.log(`[STREAM] ✗ Aggregator failed: ${agg.id}`);
-        }
-    }
 
-    // ═══════════════════════════════════════════
-    // PHASE 2: DNS Probe for direct providers
-    // ═══════════════════════════════════════════
-    for (const base of PROVIDER_BASES) {
-        let found = false;
+            // Also check data attributes and script-embedded URLs
+            const dataUrlRegex = /(?:data-embed|data-src|data-url|src)["\s:=]+["'](https?:\/\/[^"']+)["']/gi;
+            while ((match = dataUrlRegex.exec(html)) !== null) {
+                let url = match[1].trim();
+                if (!isValidEmbedUrl(url, tmdbId)) continue;
+                if (sources.some(s => s.url === url)) continue;
 
-        for (const tld of TLDS) {
-            const domain = `${base}${tld}`;
-            const testUrl = `https://${domain}/`;
-
-            try {
-                const controller = new AbortController();
-                const timeout = setTimeout(() => controller.abort(), 2500);
-
-                const response = await fetch(testUrl, {
-                    method: 'HEAD',
-                    signal: controller.signal,
-                    headers: { 'User-Agent': 'Mozilla/5.0' },
-                    redirect: 'follow'
+                sources.push({
+                    id: `src_${sources.length}`,
+                    name: extractName(url),
+                    url: url
                 });
-
-                clearTimeout(timeout);
-
-                if (response.status >= 200 && response.status < 400) {
-                    // Build the embed URL using the correct format for each provider
-                    const embedUrl = buildEmbedUrl(base, `https://${domain}`, tmdbId, type, season, episode, imdbId);
-                    
-                    sources.push({
-                        id: base,
-                        name: base.charAt(0).toUpperCase() + base.slice(1),
-                        url: embedUrl
-                    });
-
-                    console.log(`[STREAM] ✓ Provider alive: ${domain}`);
-                    found = true;
-                    break;
-                }
-            } catch {
-                continue;
             }
-        }
 
-        if (!found) {
-            console.log(`[STREAM] ✗ Provider dead: ${base}`);
-        }
-    }
+            if (sources.length > 0) break;
 
-    const result = { sources, count: sources.length, scanned_at: new Date().toISOString() };
-
-    // Update cache
-    cache.data = result;
-    cache.timestamp = Date.now();
-
-    res.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate=86400');
-    res.json(result);
-}
-
-// Keeps the exact URL format for each provider
-function buildEmbedUrl(id, base, tmdbId, type, season, episode, imdbId) {
-    if (type === 'movie') {
-        switch (id) {
-            case 'vidrock': return `${base}/embed/movie/${tmdbId}`;
-            case 'vidfast':
-            case 'vidcore': return `${base}/movie/${tmdbId}?autoPlay=true`;
-            case 'vidlink':
-            case 'vidbolt': return `${base}/movie/${tmdbId}`;
-            case 'fmov':
-            case 'atlantic': return `${base}/embed/movie/${tmdbId}`;
-            case 'primesrc': return `${base}/embed/movie?imdb=${imdbId || tmdbId}`;
-            case '0vidads': return `${base}/embed/movie/${tmdbId}?nextEpisode=true&autoplayNextEpisode=true&episodeSelector=true&overlay=true&color=8B5CF6&branding=0vidads&subtitle=english&server=valstrax`;
-            default: return `${base}/movie/${tmdbId}`;
-        }
-    } else {
-        switch (id) {
-            case 'vidrock': return `${base}/embed/tv/${tmdbId}/${season}/${episode}`;
-            case 'vidfast':
-            case 'vidcore': return `${base}/tv/${tmdbId}/${season}/${episode}?autoPlay=true`;
-            case 'vidlink':
-            case 'vidbolt': return `${base}/tv/${tmdbId}/${season}/${episode}`;
-            case 'fmov':
-            case 'atlantic': return `${base}/embed/tv/${tmdbId}/${season}/${episode}`;
-            case 'primesrc': return `${base}/embed/tv?imdb=${imdbId || tmdbId}&season=${season}&episode=${episode}`;
-            case '0vidads': return `${base}/embed/tv/${tmdbId}/${season}/${episode}?nextEpisode=true&autoplayNextEpisode=true&episodeSelector=true&overlay=true&color=8B5CF6&branding=0vidads&subtitle=english&server=valstrax`;
-            default: return `${base}/tv/${tmdbId}/${season}/${episode}`;
+        } catch (err) {
+            continue;
         }
     }
+
+    // Deduplicate
+    const uniqueSources = Array.from(new Map(sources.map(s => [s.url, s])).values());
+
+    res.setHeader('Cache-Control', 's-maxage=900, stale-while-revalidate=1800');
+    res.json({ sources: uniqueSources, count: uniqueSources.length });
 }
