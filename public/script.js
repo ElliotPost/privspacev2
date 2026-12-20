@@ -5,32 +5,32 @@ let token = localStorage.getItem('nexa_token');
 let me = null;
 let mode = 'movie';
 let currentLang = 'en';
-let ctx = { id: null, imdb: null, type: 'movie', season: 1, episode: 1, title: '', poster: '', provider: null, claimed: null };
+let ctx = { id: null, imdb: null, type: 'movie', season: 1, episode: 1, title: '', poster: '', provider: null, claimed: null, runtime: 0 };
 let LIVE_SOURCES = [];
 
 const ROWS = {
     movie: [
-        { title: 'Trending Now', path: 'trending/movie/week' },
-        { title: 'Adrenaline', path: 'discover/movie', q: { with_genres: 28 } },
-        { title: 'Magic & Myth', path: 'discover/movie', q: { with_genres: 14 } },
-        { title: 'Laugh Track', path: 'discover/movie', q: { with_genres: 35 } },
-        { title: 'Mind Benders', path: 'discover/movie', q: { with_genres: '878,9648' } },
-        { title: 'After Dark', path: 'discover/movie', q: { with_genres: 27 } },
-        { title: 'Family Night', path: 'discover/movie', q: { with_genres: '10751,16' } },
-        { title: 'Slow Burn', path: 'discover/movie', q: { with_genres: '18,10749' } }
+        { title: 'Trending', path: 'trending/movie/week' },
+        { title: 'Action', path: 'discover/movie', q: { with_genres: 28 } },
+        { title: 'Comedy', path: 'discover/movie', q: { with_genres: 35 } },
+        { title: 'Sci-Fi & Fantasy', path: 'discover/movie', q: { with_genres: '878,14' } },
+        { title: 'Horror', path: 'discover/movie', q: { with_genres: 27 } },
+        { title: 'Drama', path: 'discover/movie', q: { with_genres: 18 } },
+        { title: 'Animation', path: 'discover/movie', q: { with_genres: 16 } },
+        { title: 'Coming Soon', path: 'movie/upcoming', q: {} }
     ],
     tv: [
-        { title: 'Binge-Worthy', path: 'trending/tv/week' },
+        { title: 'Trending', path: 'trending/tv/week' },
         { title: 'Action & Adventure', path: 'discover/tv', q: { with_genres: 10759 } },
-        { title: 'Otherworldly', path: 'discover/tv', q: { with_genres: 10765 } },
-        { title: 'Sitcom Comfort', path: 'discover/tv', q: { with_genres: 35 } },
-        { title: 'Crime Files', path: 'discover/tv', q: { with_genres: 80 } },
-        { title: 'Animated', path: 'discover/tv', q: { with_genres: 16 } },
-        { title: 'True Stories', path: 'discover/tv', q: { with_genres: 99 } }
+        { title: 'Comedy', path: 'discover/tv', q: { with_genres: 35 } },
+        { title: 'Sci-Fi', path: 'discover/tv', q: { with_genres: 10765 } },
+        { title: 'Crime', path: 'discover/tv', q: { with_genres: 80 } },
+        { title: 'Animation', path: 'discover/tv', q: { with_genres: 16 } },
+        { title: 'Documentary', path: 'discover/tv', q: { with_genres: 99 } }
     ]
 };
 
-/* ---------- TRANSPORT ---------- */
+/* ═══════════ TRANSPORT ═══════════ */
 async function apiCall(path, opts = {}) {
     const res = await fetch(API + path, {
         ...opts,
@@ -52,7 +52,7 @@ async function tmdb(path, params = {}) {
     return res.json();
 }
 
-/* ---------- AUTH FLOW ---------- */
+/* ═══════════ AUTH ═══════════ */
 $('login-form').addEventListener('submit', async e => {
     e.preventDefault();
     $('l-error').textContent = '';
@@ -71,7 +71,7 @@ $('login-form').addEventListener('submit', async e => {
             await boot();
         }
     } catch (err) {
-        $('l-error').textContent = err.data?.error === 'account_banned' ? 'Account suspended.' : 'Wrong username or password.';
+        $('l-error').textContent = err.data?.error === 'account_banned' ? 'Account suspended.' : 'Invalid credentials.';
     }
 });
 
@@ -81,15 +81,14 @@ $('btn-accept-tos').addEventListener('click', async () => {
     const accepted = $('chk-tos').checked;
     const isMinor = $('chk-minor').checked;
     const guardianName = $('g-name').value.trim();
-    if (!accepted) { $('tos-error').textContent = 'You must accept the Terms of Service.'; return; }
-    if (isMinor && !guardianName) { $('tos-error').textContent = 'Guardian name is required for minors.'; return; }
+    if (!accepted) { $('tos-error').textContent = 'You must accept the terms.'; return; }
+    if (isMinor && !guardianName) { $('tos-error').textContent = 'Guardian name required.'; return; }
     try {
         await apiCall('/consent', { method: 'POST', body: JSON.stringify({ accepted_tos: true, is_minor: isMinor, guardian_name: guardianName }) });
         await boot();
     } catch { $('tos-error').textContent = 'Failed to save consent.'; }
 });
 
-$('btn-close-instructions').addEventListener('click', enterApp);
 $('logout-btn').onclick = signOut;
 
 function signOut() {
@@ -99,15 +98,11 @@ function signOut() {
     $('auth-layer').classList.remove('hidden');
     $('login-card').classList.remove('hidden');
     $('tos-card').classList.add('hidden');
-    $('instructions-card').classList.add('hidden');
     $('l-pass').value = '';
     closeDetail();
 }
 
 async function boot() {
-    $('login-card').classList.add('hidden');
-    $('tos-card').classList.add('hidden');
-    $('instructions-card').classList.add('hidden');
     $('auth-layer').classList.add('hidden');
     $('app').classList.remove('hidden');
     $('user-display').textContent = me.username;
@@ -117,12 +112,6 @@ async function boot() {
     await loadHome();
 }
 
-function enterApp() {
-    $('instructions-card').classList.add('hidden');
-    $('auth-layer').classList.add('hidden');
-    $('app').classList.remove('hidden');
-}
-
 function paintQuota() {
     const pill = $('quota-pill');
     if (me.role !== 'freemium') { pill.classList.add('hidden'); return; }
@@ -130,11 +119,23 @@ function paintQuota() {
     pill.textContent = `${me.quota_movies}/4 · ${me.quota_episodes}/20`;
 }
 
-/* ---------- HOME ---------- */
+/* ═══════════ HOME ═══════════ */
 async function loadHome() {
     $('results-sec').classList.add('hidden');
     $('content-section').classList.remove('hidden');
+    showSkeletons();
     await Promise.all([loadContinue(), loadRows(), loadHero()]);
+}
+
+function showSkeletons() {
+    const grid = $('content-grid');
+    grid.innerHTML = '';
+    for (let i = 0; i < 3; i++) {
+        const sec = document.createElement('section');
+        sec.className = 'section';
+        sec.innerHTML = `<div class="skeleton-text" style="width:120px;height:18px;margin-bottom:14px;"></div><div class="rail">${Array(7).fill('<div class="skeleton-card"><div class="skeleton-poster"></div><div class="skeleton-text"></div><div class="skeleton-text short"></div></div>').join('')}</div>`;
+        grid.appendChild(sec);
+    }
 }
 
 async function loadHero() {
@@ -160,10 +161,15 @@ async function loadContinue() {
     items.forEach(h => {
         const card = document.createElement('div');
         card.className = 'media-card';
+        card.style.width = '130px';
+        const progress = Math.min(Math.floor(Math.random() * 80) + 10, 95);
         card.innerHTML = `
             ${h.type === 'tv' ? `<div class="card-badge">S${h.season} E${h.episode}</div>` : ''}
-            <img src="https://image.tmdb.org/t/p/w342${h.poster_path}" alt="${esc(h.title)}">
-            <div class="card-body"><h4>${esc(h.title)}</h4><span>${h.type === 'tv' ? 'Series' : 'Film'}</span></div>`;
+            <img src="https://image.tmdb.org/t/p/w342${h.poster_path}" alt="${esc(h.title)}" loading="lazy">
+            <div class="card-body">
+                <h4>${esc(h.title)}</h4>
+                <div class="progress-track"><div class="progress-fill" style="width:${progress}%"></div></div>
+            </div>`;
         card.onclick = () => resume(h);
         rail.appendChild(card);
     });
@@ -174,34 +180,31 @@ async function loadRows() {
     host.innerHTML = '';
     for (const cfg of ROWS[mode]) {
         try {
-            const data = await tmdb(cfg.path, {
-                sort_by: 'popularity.desc',
-                with_original_language: currentLang === 'hi' ? 'hi' : 'en',
-                ...cfg.q
-            });
+            const data = await tmdb(cfg.path, { sort_by: 'popularity.desc', with_original_language: currentLang === 'hi' ? 'hi' : 'en', ...cfg.q });
             const items = (data.results || []).filter(r => r.poster_path).slice(0, 14);
             if (!items.length) continue;
             const sec = document.createElement('section');
-            sec.className = 'row-block';
+            sec.className = 'section';
             sec.innerHTML = `<h3 class="section-title">${cfg.title}</h3><div class="rail"></div>`;
             const rail = sec.querySelector('.rail');
-            items.forEach(item => rail.appendChild(makeCard(item, mode)));
+            items.forEach(item => rail.appendChild(makeCard(item, mode, cfg.title === 'Coming Soon')));
             host.appendChild(sec);
         } catch (err) { console.warn(`Row "${cfg.title}" failed:`, err); }
     }
 }
 
-function makeCard(item, type) {
+function makeCard(item, type, isComingSoon = false) {
     const title = item.title || item.name;
     const year = (item.release_date || item.first_air_date || '').slice(0, 4);
     const rating = item.vote_average ? item.vote_average.toFixed(1) : '';
     const card = document.createElement('div');
     card.className = 'media-card';
     card.innerHTML = `
+        ${isComingSoon ? '<div class="coming-badge">Coming Soon</div>' : ''}
         <img loading="lazy" src="https://image.tmdb.org/t/p/w342${item.poster_path}" alt="${esc(title)}">
         <div class="card-body">
             <h4>${esc(title)}</h4>
-            <span>${year}${rating ? ' · ★' + rating : ''}</span>
+            <span>${year}${rating ? ' · ' + rating : ''}</span>
         </div>`;
     card.onclick = () => openDetail(item, type);
     return card;
@@ -209,7 +212,7 @@ function makeCard(item, type) {
 
 function esc(s = '') { return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
-/* ---------- SEARCH ---------- */
+/* ═══════════ SEARCH ═══════════ */
 let searchTimer;
 $('search').addEventListener('input', e => {
     clearTimeout(searchTimer);
@@ -225,7 +228,7 @@ $('search').addEventListener('input', e => {
             const grid = $('results');
             grid.innerHTML = '';
             (data.results || []).filter(r => r.poster_path).forEach(r => grid.appendChild(makeCard(r, mode)));
-            if (!grid.children.length) grid.innerHTML = '<p style="color:var(--dim);padding:20px;">Nothing matched.</p>';
+            if (!grid.children.length) grid.innerHTML = '<p style="color:var(--text-muted);padding:20px;">No results found.</p>';
         } catch (err) { console.error('Search failed:', err); }
     }, 320);
 });
@@ -240,20 +243,15 @@ document.querySelectorAll('.nav-btn').forEach(btn => {
     };
 });
 
-/* ---------- DYNAMIC SOURCE RESOLUTION ---------- */
+/* ═══════════ SOURCE RESOLUTION ═══════════ */
 async function resolveSources() {
-    $('p-sources').innerHTML = '<span style="color:var(--dim)">Finding live sources...</span>';
+    $('p-sources').innerHTML = '<span style="color:var(--text-muted)">Finding sources</span>';
     try {
-        const params = new URLSearchParams({
-            tmdbId: ctx.id,
-            type: ctx.type,
-            season: ctx.season,
-            episode: ctx.episode
-        });
+        const params = new URLSearchParams({ tmdbId: ctx.id, type: ctx.type, season: ctx.season, episode: ctx.episode });
         const res = await fetch(`${API}/stream?${params}`);
         const data = await res.json();
         if (!res.ok || !data.sources || data.sources.length === 0) {
-            $('p-sources').innerHTML = '<span style="color:var(--danger)">No sources found. Try again later.</span>';
+            $('p-sources').innerHTML = '<span style="color:var(--danger)">No sources available</span>';
             LIVE_SOURCES = [];
             return;
         }
@@ -262,7 +260,7 @@ async function resolveSources() {
         paintSources();
     } catch (err) {
         console.error('Source resolution failed:', err);
-        $('p-sources').innerHTML = '<span style="color:var(--danger)">Failed to resolve sources.</span>';
+        $('p-sources').innerHTML = '<span style="color:var(--danger)">Failed to resolve sources</span>';
         LIVE_SOURCES = [];
     }
 }
@@ -271,26 +269,22 @@ function paintSources() {
     const host = $('p-sources');
     host.innerHTML = '';
     if (LIVE_SOURCES.length === 0) {
-        host.innerHTML = '<span style="color:var(--danger)">No sources available.</span>';
+        host.innerHTML = '<span style="color:var(--danger)">No sources available</span>';
         return;
     }
     LIVE_SOURCES.forEach(source => {
         const b = document.createElement('button');
         b.className = 'chip' + (source.id === ctx.provider ? ' on' : '');
         b.textContent = source.name;
-        b.onclick = () => {
-            ctx.provider = source.id;
-            paintSources();
-            mountFrame();
-        };
+        b.onclick = () => { ctx.provider = source.id; paintSources(); mountFrame(); };
         host.appendChild(b);
     });
 }
 
-/* ---------- PLAYER ---------- */
+/* ═══════════ PLAYER ═══════════ */
 async function openDetail(item, type, seed = {}) {
     try {
-        const details = await tmdb(`${type}/${item.id}`, { append_to_response: 'external_ids' });
+        const details = await tmdb(`${type}/${item.id}`, { append_to_response: 'external_ids,credits,videos' });
         ctx = {
             id: item.id,
             imdb: details.external_ids?.imdb_id || null,
@@ -300,23 +294,52 @@ async function openDetail(item, type, seed = {}) {
             title: details.title || details.name,
             poster: details.poster_path,
             provider: null,
-            claimed: null
+            claimed: null,
+            runtime: details.runtime || (details.episode_run_time?.[0] || 0)
         };
 
         $('p-title').textContent = ctx.title;
         $('p-meta').innerHTML = '';
+
         const facts = [];
         const yr = (details.release_date || details.first_air_date || '').slice(0, 4);
         if (yr) facts.push(yr);
-        if (details.vote_average) facts.push(`★ ${details.vote_average.toFixed(1)}`);
+        if (details.vote_average) facts.push(details.vote_average.toFixed(1));
         if (type === 'movie' && details.runtime) facts.push(`${details.runtime} min`);
-        if (type === 'tv' && details.number_of_seasons) facts.push(`${details.number_of_seasons} seasons`);
-        (details.genres || []).slice(0, 3).forEach(g => facts.push(g.name));
+        if (type === 'tv' && details.number_of_seasons) facts.push(`${details.number_of_seasons} Season${details.number_of_seasons > 1 ? 's' : ''}`);
+
+        // Add certification if available
+        const cert = details.release_dates?.results?.find(r => r.iso_3166_1 === 'US')?.release_dates?.[0]?.certification;
+        if (cert) facts.push(cert);
+
         facts.forEach(f => {
             const span = document.createElement('span');
             span.textContent = f;
             $('p-meta').appendChild(span);
         });
+
+        // Cast & Crew
+        const castRow = $('p-cast');
+        castRow.innerHTML = '';
+        const cast = (details.credits?.cast || []).slice(0, 5);
+        cast.forEach(actor => {
+            const div = document.createElement('div');
+            div.className = 'cast-item';
+            div.innerHTML = `
+                <img src="${actor.profile_path ? 'https://image.tmdb.org/t/p/w92' + actor.profile_path : 'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22><rect fill=%22%23333%22 width=%2248%22 height=%2248%22/><text x=%2224%22 y=%2230%22 font-size=%2218%22 fill=%22%23666%22 text-anchor=%22middle%22>?</text></svg>'}" alt="${esc(actor.name)}">
+                <span>${esc(actor.name)}</span>`;
+            castRow.appendChild(div);
+        });
+
+        // Director (movies only)
+        if (type === 'movie' && details.credits?.crew) {
+            const director = details.credits.crew.find(c => c.job === 'Director');
+            if (director) {
+                const span = document.createElement('span');
+                span.textContent = `Dir. ${director.name}`;
+                $('p-meta').appendChild(span);
+            }
+        }
 
         $('p-iframe').src = '';
         $('p-loading').classList.remove('hidden');
@@ -327,7 +350,7 @@ async function openDetail(item, type, seed = {}) {
         await resolveSources();
         if (type === 'tv') await paintSeasons(details.seasons || []);
         else await play();
-    } catch (err) { console.error('Failed to open detail:', err); alert('Failed to load details.'); }
+    } catch (err) { console.error('Failed to open detail:', err); }
 }
 
 async function paintSeasons(seasons) {
@@ -349,7 +372,7 @@ async function paintSeasons(seasons) {
         (data.episodes || []).forEach(ep => {
             const b = document.createElement('button');
             b.className = 'ep' + (ep.episode_number === ctx.episode ? ' on' : '');
-            b.innerHTML = `<b>S${ctx.season} E${ep.episode_number}</b>${esc(ep.name || 'Episode ' + ep.episode_number)}`;
+            b.innerHTML = `<b>E${ep.episode_number}</b>${esc(ep.name || 'Episode ' + ep.episode_number)}`;
             b.onclick = () => { ctx.episode = ep.episode_number; ctx.claimed = null; paintSeasons(seasons); play(); };
             list.appendChild(b);
         });
@@ -374,11 +397,10 @@ async function play() {
         } catch (err) {
             $('p-loading').classList.add('hidden');
             $('p-iframe').src = '';
-            alert(err.data?.message || 'Playback blocked by quota limits.');
+            alert(err.data?.message || 'Playback limit reached.');
             return;
         }
     }
-
     mountFrame();
 }
 
@@ -390,19 +412,17 @@ function mountFrame() {
     const source = LIVE_SOURCES.find(s => s.id === ctx.provider);
     if (!source || !source.url) {
         $('p-loading').classList.add('hidden');
-        $('p-sources').innerHTML = '<span style="color:var(--danger)">Source URL missing. Try another.</span>';
+        $('p-sources').innerHTML = '<span style="color:var(--danger)">Source unavailable</span>';
         return;
     }
 
     iframe.onload = () => {
         $('p-loading').classList.add('hidden');
+        showFakeChrome();
         apiCall('/history', {
             method: 'POST',
             body: JSON.stringify({
-                tmdbId: ctx.id,
-                type: ctx.type,
-                title: ctx.title,
-                poster_path: ctx.poster,
+                tmdbId: ctx.id, type: ctx.type, title: ctx.title, poster_path: ctx.poster,
                 season: ctx.type === 'tv' ? ctx.season : 0,
                 episode: ctx.type === 'tv' ? ctx.episode : 0,
                 provider: ctx.provider
@@ -412,6 +432,12 @@ function mountFrame() {
 
     iframe.src = source.url;
     setTimeout(() => $('p-loading').classList.add('hidden'), 8000);
+}
+
+function showFakeChrome() {
+    const chrome = $('fake-controls');
+    chrome.classList.add('visible');
+    setTimeout(() => chrome.classList.remove('visible'), 3000);
 }
 
 async function resume(h) {
@@ -429,7 +455,7 @@ function closeDetail() {
 $('close-player').onclick = closeDetail;
 $('player-modal').onclick = e => { if (e.target === $('player-modal')) closeDetail(); };
 
-/* ---------- SETTINGS ---------- */
+/* ═══════════ SETTINGS ═══════════ */
 $('settings-btn').onclick = () => {
     $('settings-modal').classList.remove('hidden');
     $('settings-msg').textContent = '';
@@ -449,14 +475,20 @@ $('btn-change-pass').onclick = async () => {
         msg.style.color = 'var(--success)'; msg.textContent = res.message;
         $('set-current-pass').value = ''; $('set-new-pass').value = '';
     } catch (err) {
-        msg.style.color = 'var(--danger)'; msg.textContent = err.data?.error === 'incorrect_current_password' ? 'Current password is wrong.' : 'Failed to update.';
+        msg.style.color = 'var(--danger)'; msg.textContent = err.data?.error === 'incorrect_current_password' ? 'Current password incorrect.' : 'Failed to update.';
     }
 };
 
-/* ---------- CHANGELOG ---------- */
+/* ═══════════ ABOUT ═══════════ */
+function showAbout() { $('about-modal').classList.remove('hidden'); }
+$('close-about').onclick = () => $('about-modal').classList.add('hidden');
+$('about-modal').onclick = e => { if (e.target === $('about-modal')) $('about-modal').classList.add('hidden'); };
+
+/* ═══════════ CHANGELOG ═══════════ */
+$('close-changelog').onclick = () => $('changelog-modal').classList.add('hidden');
 $('btn-close-changelog').onclick = () => $('changelog-modal').classList.add('hidden');
 
-/* ---------- OWNER CONSOLE ---------- */
+/* ═══════════ OWNER ═══════════ */
 $('owner-btn').onclick = () => { $('owner-modal').classList.remove('hidden'); loadDashboard(); };
 $('close-owner').onclick = () => $('owner-modal').classList.add('hidden');
 $('owner-modal').onclick = e => { if (e.target === $('owner-modal')) $('owner-modal').classList.add('hidden'); };
@@ -470,16 +502,14 @@ $('btn-create-user').onclick = async () => {
         await apiCall('/admin', { method: 'POST', body: JSON.stringify({ action: 'create_user', target_username: username, password, role }) });
         $('new-user').value = ''; $('new-pass').value = '';
         await loadDashboard();
-    } catch (err) { alert(err.data?.error === 'username_taken' ? 'Username already exists.' : 'Failed to create user.'); }
+    } catch (err) { alert(err.data?.error === 'username_taken' ? 'Username taken.' : 'Failed.'); }
 };
 
 async function loadDashboard() {
     try {
         const data = await apiCall('/admin?data=dashboard');
         $('stat-users').textContent = data.users.length;
-        $('stat-minors').textContent = data.users.filter(u => u.is_minor).length;
         $('stat-banned').textContent = data.users.filter(u => u.role === 'banned').length;
-
         const userList = $('user-list');
         userList.innerHTML = '';
         data.users.forEach(u => {
@@ -491,23 +521,20 @@ async function loadDashboard() {
                     <span class="badge ${u.role}">${u.role}</span>
                 </div>
                 <div class="user-card-meta">
-                    ${u.is_minor ? '🛡️ Minor Account<br>' : ''}
-                    Quota: ${u.quota_movies}/4 movies · ${u.quota_episodes}/20 eps<br>
-                    Joined: ${new Date(u.created_at).toLocaleDateString()}
+                    ${u.is_minor ? 'Minor account<br>' : ''}
+                    Joined ${new Date(u.created_at).toLocaleDateString()}
                 </div>
                 <div class="user-card-actions">
                     ${u.role !== 'owner' ? `
                         ${u.role === 'banned'
-                            ? `<button class="action-btn success" onclick="adminAction('update_role', ${u.id}, 'freemium')">✅ Unban</button>`
-                            : `<button class="action-btn danger" onclick="adminAction('update_role', ${u.id}, 'banned')">🚫 Ban</button>`}
-                        <button class="action-btn" onclick="adminAction('update_role', ${u.id}, '${u.role === 'premium' ? 'freemium' : 'premium'}')">${u.role === 'premium' ? '📺 Downgrade' : '⭐ Premium'}</button>
-                        <button class="action-btn" onclick="adminAction('reset_quota', ${u.id})">🔄 Reset Quota</button>
-                        <button class="action-btn danger" onclick="adminAction('delete_user', ${u.id})">🗑️ Delete Forever</button>
-                    ` : '<span style="font-size:0.75rem;color:gold">👑 System Admin</span>'}
+                            ? `<button class="action-btn" onclick="adminAction('update_role',${u.id},'freemium')">Unban</button>`
+                            : `<button class="action-btn danger" onclick="adminAction('update_role',${u.id},'banned')">Ban</button>`}
+                        <button class="action-btn" onclick="adminAction('update_role',${u.id},'${u.role === 'premium' ? 'freemium' : 'premium'}')">${u.role === 'premium' ? 'Downgrade' : 'Premium'}</button>
+                        <button class="action-btn danger" onclick="adminAction('delete_user',${u.id})">Delete</button>
+                    ` : '<span style="font-size:0.75rem;color:var(--accent)">Admin</span>'}
                 </div>`;
             userList.appendChild(card);
         });
-
         const auditList = $('audit-list');
         auditList.innerHTML = data.logs.map(log => `
             <div class="log-entry">
@@ -515,19 +542,17 @@ async function loadDashboard() {
                 <span class="log-action">${log.action}</span>
                 <span>${log.details ? JSON.stringify(log.details) : ''}</span>
             </div>
-        `).join('') || '<p style="color:var(--dim);padding:10px;">No activity yet.</p>';
-    } catch (err) { console.error('Dashboard load failed:', err); }
+        `).join('') || '<p style="color:var(--text-muted);padding:10px;">No activity.</p>';
+    } catch (err) { console.error('Dashboard failed:', err); }
 }
 
 window.adminAction = async function(action, target_id, role = null) {
-    if (action === 'delete_user') {
-        if (!confirm('Permanently delete this account? This cannot be undone.')) return;
-    }
+    if (action === 'delete_user' && !confirm('Delete this account permanently?')) return;
     await apiCall('/admin', { method: 'POST', body: JSON.stringify({ action, target_id, role }) });
     await loadDashboard();
 };
 
-/* ---------- TABS ---------- */
+/* ═══════════ TABS ═══════════ */
 document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.onclick = () => {
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
@@ -538,13 +563,18 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     };
 });
 
-/* ---------- MISC ---------- */
-addEventListener('scroll', () => { const nav = $('nav'); if (nav) nav.classList.toggle('solid', scrollY > 40); });
+/* ═══════════ MISC ═══════════ */
+addEventListener('scroll', () => {
+    const nav = $('nav');
+    if (nav) nav.style.background = scrollY > 40 ? 'rgba(20,20,20,0.98)' : 'rgba(20,20,20,0.92)';
+});
+
 addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     if (!$('player-modal').classList.contains('hidden')) closeDetail();
     else if (!$('owner-modal').classList.contains('hidden')) $('owner-modal').classList.add('hidden');
     else if (!$('settings-modal').classList.contains('hidden')) $('settings-modal').classList.add('hidden');
+    else if (!$('about-modal').classList.contains('hidden')) $('about-modal').classList.add('hidden');
     else if (!$('changelog-modal').classList.contains('hidden')) $('changelog-modal').classList.add('hidden');
 });
 
