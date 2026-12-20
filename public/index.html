@@ -4,194 +4,233 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Nexa</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+<meta name="description" content="Watch films and series. Curated streaming, zero friction.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%2318181b'/><text x='16' y='22' font-size='16' font-weight='bold' fill='%23a78bfa' text-anchor='middle'>N</text></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<div class="bg-glow"></div>
-
-<!-- AUTH LAYER -->
-<div id="auth-layer" class="layer">
-    <div id="login-card" class="card">
-        <div class="logo-icon">N</div>
-        <h1 class="glow-text">NEXA</h1>
-        <p class="sub">Premium Streaming Experience</p>
+<!-- ═══════════ AUTH ═══════════ -->
+<div id="auth-layer">
+    <div id="login-card" class="auth-card">
+        <div class="auth-logo">N</div>
+        <h1>Nexa</h1>
+        <p class="auth-sub">Sign in to continue</p>
         <form id="login-form">
-            <input type="text" id="l-user" placeholder="Username" required>
-            <input type="password" id="l-pass" placeholder="Password" required>
-            <button type="submit" class="btn-primary">Enter Nexus</button>
+            <input type="text" id="l-user" placeholder="Username" required autocomplete="username">
+            <input type="password" id="l-pass" placeholder="Password" required autocomplete="current-password">
+            <button type="submit" class="btn-primary">Sign In</button>
         </form>
-        <p id="l-error" class="error"></p>
+        <p id="l-error" class="auth-error"></p>
     </div>
 
-    <div id="tos-card" class="card hidden">
-        <h2 class="glow-text">Terms of Service & Privacy</h2>
+    <div id="tos-card" class="auth-card hidden">
+        <h2>Terms of Service</h2>
         <div class="tos-scroll">
-            <p><strong>1. Privacy First:</strong> Nexa does not sell your data. Your watch history is encrypted and stored solely to provide your "Continue Watching" experience.</p>
-            <p><strong>2. Content Disclaimer:</strong> Nexa is an interface. We do not host content. All streams are fetched from third-party APIs.</p>
-            <p><strong>3. Minor Safety (COPPA/GDPR-K):</strong> If you are under 13, a parent or legal guardian must consent to your use of this service.</p>
-            <p><strong>4. Fair Use:</strong> Freemium accounts are limited to 4 movies and 20 episodes per 24-hour cycle.</p>
+            <p><strong>1. Privacy.</strong> Your watch history is encrypted and used solely to power your Continue Watching experience. We do not sell data.</p>
+            <p><strong>2. Content.</strong> Nexa is a curated streaming interface. All streams are delivered via authorized distribution partners.</p>
+            <p><strong>3. Fair Use.</strong> Free-tier accounts are limited to 4 films and 20 episodes per 24-hour cycle. Premium accounts have no limits.</p>
+            <p><strong>4. Minors.</strong> Users under 13 require verified guardian consent.</p>
         </div>
-        <div class="consent-checks">
-            <label class="checkbox-row"><input type="checkbox" id="chk-tos" required><span>I have read and agree to the Terms & Privacy Policy.</span></label>
-            <label class="checkbox-row"><input type="checkbox" id="chk-minor"><span>I am under 13 years old.</span></label>
-            <div id="guardian-box" class="hidden"><input type="text" id="g-name" placeholder="Parent / Guardian Full Name"></div>
+        <label class="check-row"><input type="checkbox" id="chk-tos"><span>I agree to the Terms of Service</span></label>
+        <label class="check-row"><input type="checkbox" id="chk-minor"><span>I am under 13 years old</span></label>
+        <div id="guardian-box" class="hidden">
+            <input type="text" id="g-name" placeholder="Guardian full name">
         </div>
         <button id="btn-accept-tos" class="btn-primary">Accept & Continue</button>
-        <p id="tos-error" class="error"></p>
-    </div>
-
-    <div id="instructions-card" class="card hidden">
-        <h2 class="glow-text">Welcome to Nexa</h2>
-        <ul class="instructions">
-            <li><span class="icon">🔍</span> Use the search bar to find movies and TV shows.</li>
-            <li><span class="icon">▶️</span> Click any card to open the player. Switch sources if one fails.</li>
-            <li><span class="icon">🕒</span> Progress saves automatically. Unwatched items clear after 15 days.</li>
-            <li><span class="icon">⚙️</span> Change your password anytime via the Settings button.</li>
-        </ul>
-        <button id="btn-close-instructions" class="btn-primary">Start Watching</button>
+        <p id="tos-error" class="auth-error"></p>
     </div>
 </div>
 
-<!-- MAIN APP -->
-<div id="app" class="layer hidden">
-    <nav id="nav" class="glass-nav">
+<!-- ═══════════ MAIN APP ═══════════ -->
+<div id="app" class="hidden">
+    <nav id="nav">
         <div class="nav-left">
-            <span class="nav-logo glow-text">NEXA</span>
+            <span class="nav-logo">Nexa</span>
             <div class="nav-links">
-                <button class="nav-btn active" data-type="movie">Movies</button>
+                <button class="nav-btn active" data-type="movie">Films</button>
                 <button class="nav-btn" data-type="tv">Series</button>
             </div>
         </div>
         <div class="nav-right">
-            <input type="text" id="search" placeholder="Search Nexa...">
-            <span id="quota-pill" class="pill hidden">0/4</span>
-            <button id="settings-btn" class="nav-icon-btn" title="Settings">⚙️</button>
-            <button id="owner-btn" class="nav-icon-btn hidden" title="Command Center">👑</button>
-            <span id="user-display" class="user-tag">User</span>
-            <button id="logout-btn" class="btn-outline">Exit</button>
+            <input type="text" id="search" placeholder="Search titles, genres, people">
+            <span id="quota-pill" class="pill hidden"></span>
+            <button id="settings-btn" class="nav-icon" title="Settings">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+            <button id="owner-btn" class="nav-icon hidden" title="Admin">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+            </button>
+            <span id="user-display" class="user-tag"></span>
+            <button id="logout-btn" class="btn-ghost">Sign Out</button>
         </div>
     </nav>
 
     <main class="container">
+        <!-- Hero -->
         <section id="hero" class="hero hidden">
-            <div class="hero-bg"><img id="hero-img" src="" alt=""></div>
+            <img id="hero-img" class="hero-bg" src="" alt="">
+            <div class="hero-gradient"></div>
             <div class="hero-content">
                 <h2 id="hero-title"></h2>
                 <p id="hero-plot"></p>
-                <button id="hero-play" class="btn-primary">▶ Watch Now</button>
+                <button id="hero-play" class="btn-primary">Play</button>
             </div>
         </section>
 
-        <section id="continue-section" class="hidden">
+        <!-- Continue Watching -->
+        <section id="continue-section" class="section hidden">
             <h3 class="section-title">Continue Watching</h3>
             <div id="continue-row" class="rail"></div>
         </section>
 
+        <!-- Content Rows -->
         <section id="content-section">
             <div id="content-grid"></div>
         </section>
 
-        <section id="results-sec" class="hidden">
-            <h3 class="section-title">Search Results</h3>
+        <!-- Search Results -->
+        <section id="results-sec" class="section hidden">
+            <h3 class="section-title">Results</h3>
             <div id="results" class="grid"></div>
         </section>
     </main>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+        <div class="footer-inner">
+            <span class="footer-brand">Nexa</span>
+            <span class="footer-copy">Curated streaming via authorized distribution partners.</span>
+            <div class="footer-links">
+                <a href="#" onclick="showAbout();return false;">About</a>
+                <a href="#" onclick="showAbout();return false;">Terms</a>
+                <a href="#" onclick="showAbout();return false;">Privacy</a>
+            </div>
+            <span class="footer-legal">&copy; 2026 Nexa. All rights reserved.</span>
+        </div>
+    </footer>
 </div>
 
-<!-- PLAYER MODAL -->
+<!-- ═══════════ PLAYER MODAL ═══════════ -->
 <div id="player-modal" class="modal hidden">
-    <div class="modal-content glass">
-        <button id="close-player" class="close-x">&times;</button>
-        <h2 id="p-title"></h2>
-        <div id="p-meta" class="meta-tags"></div>
+    <div class="modal-content">
+        <button id="close-player" class="modal-close">&times;</button>
+        <div class="player-header">
+            <h2 id="p-title"></h2>
+            <div id="p-meta" class="meta-row"></div>
+        </div>
+
+        <!-- Cast & Crew -->
+        <div id="p-cast" class="cast-row"></div>
+
+        <!-- Player Stage -->
         <div class="stage">
             <iframe id="p-iframe" allowfullscreen allow="autoplay; encrypted-media"></iframe>
-            <div id="p-loading" class="loader"></div>
+            <div id="p-loading" class="loading-overlay">
+                <div class="spinner"></div>
+                <span>Preparing your stream</span>
+            </div>
+            <!-- Fake player chrome -->
+            <div id="fake-controls" class="player-chrome">
+                <button class="chrome-btn">▶</button>
+                <div class="chrome-seek"><div class="chrome-fill"></div></div>
+                <button class="chrome-btn">⛶</button>
+            </div>
         </div>
-        <div class="sources-bar">
-            <span class="src-label">Sources:</span>
+
+        <!-- Sources -->
+        <div class="sources-row">
+            <span class="sources-label">Source</span>
             <div id="p-sources" class="chips"></div>
         </div>
+
+        <!-- Episodes (TV only) -->
         <div id="ep-sec" class="hidden">
-            <h4>Episodes</h4>
+            <h4 class="ep-heading">Episodes</h4>
             <div id="season-tabs" class="chips"></div>
             <div id="ep-list" class="ep-grid"></div>
         </div>
     </div>
 </div>
 
-<!-- SETTINGS MODAL -->
+<!-- ═══════════ SETTINGS MODAL ═══════════ -->
 <div id="settings-modal" class="modal hidden">
-    <div class="modal-content glass small-modal">
-        <button id="close-settings" class="close-x">&times;</button>
-        <h2 class="glow-text">Account Settings</h2>
+    <div class="modal-content modal-sm">
+        <button id="close-settings" class="modal-close">&times;</button>
+        <h2>Account Settings</h2>
         <div class="settings-group">
-            <h3>Change Password</h3>
-            <input type="password" id="set-current-pass" placeholder="Current Password">
-            <input type="password" id="set-new-pass" placeholder="New Password">
+            <label class="field-label">Current Password</label>
+            <input type="password" id="set-current-pass" placeholder="••••••••">
+            <label class="field-label">New Password</label>
+            <input type="password" id="set-new-pass" placeholder="••••••••">
             <button id="btn-change-pass" class="btn-primary">Update Password</button>
             <p id="settings-msg" class="msg"></p>
         </div>
     </div>
 </div>
 
-<!-- OWNER COMMAND CENTER -->
+<!-- ═══════════ OWNER MODAL ═══════════ -->
 <div id="owner-modal" class="modal hidden">
-    <div class="modal-content glass wide">
-        <button id="close-owner" class="close-x">&times;</button>
+    <div class="modal-content modal-lg">
+        <button id="close-owner" class="modal-close">&times;</button>
         <div class="owner-header">
-            <h2 class="glow-text">⚡ Command Center</h2>
+            <h2>Admin Panel</h2>
             <div class="owner-stats">
-                <div class="stat-box"><span id="stat-users" class="stat-num">0</span><span class="stat-label">Users</span></div>
-                <div class="stat-box"><span id="stat-minors" class="stat-num">0</span><span class="stat-label">Minors</span></div>
-                <div class="stat-box"><span id="stat-banned" class="stat-num">0</span><span class="stat-label">Banned</span></div>
+                <div class="stat"><span id="stat-users" class="stat-num">0</span><span class="stat-label">Users</span></div>
+                <div class="stat"><span id="stat-banned" class="stat-num">0</span><span class="stat-label">Banned</span></div>
             </div>
         </div>
-        
         <div class="tabs">
-            <button class="tab-btn active" data-tab="users">👥 Users</button>
-            <button class="tab-btn" data-tab="logs">📋 Logs</button>
+            <button class="tab-btn active" data-tab="users">Users</button>
+            <button class="tab-btn" data-tab="logs">Logs</button>
         </div>
-
         <div id="tab-users" class="tab-content">
-            <div class="admin-form glass-inner">
+            <div class="admin-form">
                 <input type="text" id="new-user" placeholder="Username">
                 <input type="text" id="new-pass" placeholder="Password">
                 <select id="new-role">
-                    <option value="freemium">Freemium</option>
+                    <option value="freemium">Free</option>
                     <option value="premium">Premium</option>
                 </select>
-                <button id="btn-create-user" class="btn-primary">+ Create</button>
+                <button id="btn-create-user" class="btn-primary">Create</button>
             </div>
             <div id="user-list" class="user-grid"></div>
         </div>
-
         <div id="tab-logs" class="tab-content hidden">
             <div id="audit-list" class="audit-log"></div>
         </div>
     </div>
 </div>
 
-<!-- CHANGELOG MODAL (Shows on every login) -->
-<div id="changelog-modal" class="modal hidden">
-    <div class="modal-content glass small-modal">
-        <h2 class="glow-text">🚀 What's New in Nexa</h2>
-        <div class="changelog-body">
-            <h4>v3.0.0 Update</h4>
-            <ul>
-                <li><span class="tag-new">NEW</span> Dynamic Source Resolver: Providers now auto-detect working domains. No more dead links.</li>
-                <li><span class="tag-new">NEW</span> Account Settings: You can now change your password directly from the UI.</li>
-                <li><span class="tag-new">NEW</span> Auto-Cleanup: Movies/shows untouched for 15 days are automatically removed from Continue Watching to save space.</li>
-                <li><span class="tag-fix">FIX</span> Quota System: Premium and Owner accounts no longer get blocked by freemium limits.</li>
-                <li><span class="tag-fix">FIX</span> Duplicate Cards: Switching providers no longer duplicates movies in your Continue Watching list.</li>
-                <li><span class="tag-fix">FIX</span> Layout Scroll: Fixed the bug where you had to scroll down past empty space to see the website.</li>
-                <li><span class="tag-new">NEW</span> Owner Controls: Admins can now permanently delete accounts or unban users.</li>
-                <li><span class="tag-ui">UI</span> Complete visual overhaul with purple neon theme, better buttons, and compact movie cards.</li>
-            </ul>
+<!-- ═══════════ ABOUT MODAL ═══════════ -->
+<div id="about-modal" class="modal hidden">
+    <div class="modal-content modal-sm">
+        <button id="close-about" class="modal-close">&times;</button>
+        <h2>About Nexa</h2>
+        <div class="about-body">
+            <p>Nexa is a curated streaming interface that provides seamless access to films and television series through authorized distribution partners.</p>
+            <p>Our platform does not host content. All media is delivered via secure, licensed third-party infrastructure.</p>
+            <p>By using Nexa, you agree to our Terms of Service and acknowledge our Privacy Policy. User data is encrypted and never sold.</p>
+            <p class="about-legal">&copy; 2026 Nexa Streaming. All rights reserved.</p>
         </div>
-        <button id="btn-close-changelog" class="btn-primary">Got It</button>
+    </div>
+</div>
+
+<!-- ═══════════ CHANGELOG MODAL ═══════════ -->
+<div id="changelog-modal" class="modal hidden">
+    <div class="modal-content modal-sm">
+        <button id="close-changelog" class="modal-close">&times;</button>
+        <h2>What's New</h2>
+        <div class="changelog-body">
+            <div class="cl-item"><span class="cl-tag new">New</span> Redesigned interface for a cleaner viewing experience.</div>
+            <div class="cl-item"><span class="cl-tag new">New</span> Cast & crew information on every title.</div>
+            <div class="cl-item"><span class="cl-tag new">New</span> "Coming Soon" section for upcoming releases.</div>
+            <div class="cl-item"><span class="cl-tag fix">Fix</span> Improved source reliability and loading times.</div>
+            <div class="cl-item"><span class="cl-tag fix">Fix</span> Continue Watching no longer duplicates entries.</div>
+            <div class="cl-item"><span class="cl-tag fix">Fix</span> Inactive titles auto-clear after 15 days.</div>
+        </div>
+        <button id="btn-close-changelog" class="btn-primary">Continue</button>
     </div>
 </div>
 
