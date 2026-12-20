@@ -1,15 +1,12 @@
-// ═══════════════════════════════════════════
-// KNOWN DIRECT PROVIDERS (updated domains)
-// ═══════════════════════════════════════════
 const DIRECT_PROVIDERS = [
-    { id: 'vidrock',  name: 'VidRock',  domains: ['vidrock.net', 'vidrock.online', 'vidrock.to'] },
-    { id: 'vidlink',  name: 'VidLink',  domains: ['vidlink.pro', 'vidlink.to', 'vidlink.io'] },
-    { id: 'vidfast',  name: 'VidFast',  domains: ['vidfast.vc', 'vidfast.pro', 'vidfast.to'] },
-    { id: 'vidcore',  name: 'VidCore',  domains: ['vidcore.io', 'vidcore.pro', 'vidcore.to'] },
-    { id: 'vidbolt',  name: 'VidBolt',  domains: ['vidbolt.pro', 'vidbolt.to', 'vidbolt.io'] },
-    { id: 'fmov',     name: 'Fmov',     domains: ['fmov.my', 'fmov.to', 'fmov.pro'] },
-    { id: 'primesrc', name: 'PrimeSRC', domains: ['primesrc.me', 'primesrc.pro', 'primesrc.to'] },
-    { id: '0vidads',  name: '0vidads',  domains: ['0vidads.top', '0vidads.to', '0vidads.pro'] },
+    { id: 'vidrock',  name: 'Roc',  domains: ['vidrock.net', 'vidrock.online', 'vidrock.to'] },
+    { id: 'vidlink',  name: 'Lin',  domains: ['vidlink.pro', 'vidlink.to', 'vidlink.io'] },
+    { id: 'vidfast',  name: 'Fas',  domains: ['vidfast.vc', 'vidfast.pro', 'vidfast.to'] },
+    { id: 'vidcore',  name: 'Cor',  domains: ['vidcore.io', 'vidcore.pro', 'vidcore.to'] },
+    { id: 'vidbolt',  name: 'Bol',  domains: ['vidbolt.pro', 'vidbolt.to', 'vidbolt.io'] },
+    { id: 'fmov',     name: 'Fmo',  domains: ['fmov.my', 'fmov.to', 'fmov.pro'] },
+    { id: 'primesrc', name: 'Pri',  domains: ['primesrc.me', 'primesrc.pro', 'primesrc.to'] },
+    { id: '0vidads',  name: '0vi',  domains: ['0vidads.top', '0vidads.to', '0vidads.pro'] },
 ];
 
 const BLOCKED_PATTERNS = [
@@ -24,7 +21,6 @@ const BLOCKED_PATTERNS = [
 function buildDirectUrl(provider, domain, tmdbId, type, season, episode) {
     const base = `https://${domain}`;
     const pid = provider.id;
-
     if (type === 'movie') {
         switch (pid) {
             case 'vidrock': return `${base}/embed/movie/${tmdbId}`;
@@ -59,38 +55,32 @@ function isValidScrapedUrl(url) {
         const lower = url.toLowerCase();
         if (BLOCKED_PATTERNS.some(p => lower.includes(p))) return false;
         return true;
-    } catch {
-        return false;
-    }
+    } catch { return false; }
 }
 
 function extractName(url) {
     try {
-        const host = new URL(url).hostname.replace('www.', '').split('.')[0];
-        return host.charAt(0).toUpperCase() + host.slice(1);
-    } catch {
-        return 'Unknown';
-    }
+        let host = new URL(url).hostname.replace('www.', '').split('.')[0];
+        if (host.startsWith('vid')) host = host.slice(3);
+        const short = host.slice(0, 3);
+        return short.charAt(0).toUpperCase() + short.slice(1);
+    } catch { return 'Unknown'; }
 }
 
 export default async function handler(req, res) {
     if (req.method !== 'GET') return res.status(405).json({ error: 'method_not_allowed' });
-
     const { tmdbId, type, season, episode } = req.query;
     if (!tmdbId || !type) return res.status(400).json({ error: 'missing_params' });
 
     const sources = [];
 
-    // ═══════════════════════════════════════════
-    // PHASE 1: Direct URL construction (fast, reliable)
-    // ═══════════════════════════════════════════
+    // Phase 1: Direct construction
     for (const provider of DIRECT_PROVIDERS) {
         for (const domain of provider.domains) {
             try {
                 const testUrl = `https://${domain}/`;
                 const controller = new AbortController();
                 const timeout = setTimeout(() => controller.abort(), 3000);
-
                 const response = await fetch(testUrl, {
                     method: 'HEAD',
                     signal: controller.signal,
@@ -98,25 +88,16 @@ export default async function handler(req, res) {
                     redirect: 'follow'
                 });
                 clearTimeout(timeout);
-
                 if (response.status >= 200 && response.status < 400) {
                     const embedUrl = buildDirectUrl(provider, domain, tmdbId, type, season, episode);
-                    sources.push({
-                        id: provider.id,
-                        name: provider.name,
-                        url: embedUrl
-                    });
-                    break; // Found a working domain for this provider, move to next provider
+                    sources.push({ id: provider.id, name: provider.name, url: embedUrl });
+                    break;
                 }
-            } catch {
-                continue; // Try next domain
-            }
+            } catch { continue; }
         }
     }
 
-    // ═══════════════════════════════════════════
-    // PHASE 2: Scrape aggregators for extra sources
-    // ═══════════════════════════════════════════
+    // Phase 2: Aggregator scraping
     const headers = {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
         'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
@@ -142,59 +123,32 @@ export default async function handler(req, res) {
         try {
             const controller = new AbortController();
             const timeout = setTimeout(() => controller.abort(), 4000);
-
-            const response = await fetch(aggUrl, {
-                headers,
-                signal: controller.signal,
-                redirect: 'follow'
-            });
+            const response = await fetch(aggUrl, { headers, signal: controller.signal, redirect: 'follow' });
             clearTimeout(timeout);
-
             if (!response.ok) continue;
-
             const html = await response.text();
             const iframeRegex = /<iframe[^>]+(?:src|data-src|data-lazy-src)=["']([^"']+)["'][^>]*>/gi;
             let match;
-
             while ((match = iframeRegex.exec(html)) !== null) {
                 let url = match[1].trim();
                 if (url.startsWith('//')) url = `https:${url}`;
-                if (url.startsWith('/')) {
-                    try { url = `${new URL(aggUrl).origin}${url}`; } catch { continue; }
-                }
+                if (url.startsWith('/')) { try { url = `${new URL(aggUrl).origin}${url}`; } catch { continue; } }
                 if (!url.startsWith('http')) continue;
                 if (!isValidScrapedUrl(url)) continue;
                 if (sources.some(s => s.url === url)) continue;
-
-                sources.push({
-                    id: `agg_${sources.length}`,
-                    name: extractName(url),
-                    url: url
-                });
+                sources.push({ id: `agg_${sources.length}`, name: extractName(url), url });
             }
-
-            // Also check data attributes and JSON URLs
             const dataUrlRegex = /(?:data-embed|data-src|data-url|data-href)["\s:=]+["'](https?:\/\/[^"']+)["']/gi;
             while ((match = dataUrlRegex.exec(html)) !== null) {
                 let url = match[1].trim();
                 if (!isValidScrapedUrl(url)) continue;
                 if (sources.some(s => s.url === url)) continue;
-
-                sources.push({
-                    id: `agg_${sources.length}`,
-                    name: extractName(url),
-                    url: url
-                });
+                sources.push({ id: `agg_${sources.length}`, name: extractName(url), url });
             }
-
-        } catch {
-            continue;
-        }
+        } catch { continue; }
     }
 
-    // Deduplicate
     const uniqueSources = Array.from(new Map(sources.map(s => [s.url, s])).values());
-
     res.setHeader('Cache-Control', 's-maxage=900, stale-while-revalidate=1800');
     res.json({ sources: uniqueSources, count: uniqueSources.length });
 }
