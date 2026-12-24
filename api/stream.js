@@ -1,14 +1,8 @@
 const DIRECT_PROVIDERS = [
-    { id: 'vidrock',  name: 'Roc',  domains: [
-        'vidrock.net', 'vidrock.online', 'vidrock.to', 'vidrock.pro', 
-        'vidrock.vc', 'vidrock.cc', 'vidrock.st', 'vidrock.io'
-    ] },
+    { id: 'vidrock',  name: 'Roc',  domains: ['vidrock.net', 'vidrock.org', 'vidrock.online', 'vidrock.to', 'vidrock.pro'] },
     { id: 'vidlink',  name: 'Lin',  domains: ['vidlink.pro', 'vidlink.to', 'vidlink.io', 'vidlink.net'] },
     { id: 'vidfast',  name: 'Fas',  domains: ['vidfast.vc', 'vidfast.pro', 'vidfast.to', 'vidfast.net'] },
-    { id: 'vidcore',  name: 'Cor',  domains: [
-        'vidcore.io', 'vidcore.pro', 'vidcore.to', 'vidcore.net',
-        'vidcore.vc', 'vidcore.cc', 'vidcore.st', 'vidcore.online'
-    ] },
+    { id: 'vidcore',  name: 'Cor',  domains: ['vidcore.org', 'vidcore.io', 'vidcore.pro', 'vidcore.to', 'vidcore.net'] },
     { id: 'vidbolt',  name: 'Bol',  domains: ['vidbolt.pro', 'vidbolt.to', 'vidbolt.io', 'vidbolt.net'] },
     { id: 'fmov',     name: 'Fmo',  domains: ['fmov.my', 'fmov.to', 'fmov.pro', 'fmov.net'] },
     { id: 'primesrc', name: 'Pri',  domains: ['primesrc.me', 'primesrc.pro', 'primesrc.to', 'primesrc.net'] },
@@ -75,47 +69,55 @@ function extractName(url) {
 
 export default async function handler(req, res) {
     if (req.method !== 'GET') return res.status(405).json({ error: 'method_not_allowed' });
-    const { tmdbId, type, season, episode } = req.query;
+    const { tmdbId, type, season, episode, debug } = req.query;
     if (!tmdbId || !type) return res.status(400).json({ error: 'missing_params' });
 
     const sources = [];
-    const debugLog = []; // Add debug logging
+    const logs = [];
 
-    // Phase 1: Direct construction
+    // ═══════════════════════════════════════════
+    // PHASE 1: Direct construction
+    // ═══════════════════════════════════════════
     for (const provider of DIRECT_PROVIDERS) {
         let found = false;
         for (const domain of provider.domains) {
             try {
-                const testUrl = `https://${domain}/`;
                 const controller = new AbortController();
-                const timeout = setTimeout(() => controller.abort(), 3000);
-                const response = await fetch(testUrl, {
+                const timeout = setTimeout(() => controller.abort(), 5000);
+
+                const response = await fetch(`https://${domain}/`, {
                     method: 'HEAD',
                     signal: controller.signal,
-                    headers: { 'User-Agent': 'Mozilla/5.0' },
+                    headers: {
+                        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                        'Accept': 'text/html'
+                    },
                     redirect: 'follow'
                 });
                 clearTimeout(timeout);
+
                 if (response.status >= 200 && response.status < 400) {
                     const embedUrl = buildDirectUrl(provider, domain, tmdbId, type, season, episode);
                     sources.push({ id: provider.id, name: provider.name, url: embedUrl });
-                    debugLog.push(`✓ ${provider.name} (${domain})`);
+                    logs.push(`OK ${provider.name} → ${domain} (${response.status})`);
                     found = true;
                     break;
                 } else {
-                    debugLog.push(`✗ ${provider.name} (${domain}) - Status ${response.status}`);
+                    logs.push(`FAIL ${provider.name} → ${domain} (status ${response.status})`);
                 }
             } catch (err) {
-                debugLog.push(`✗ ${provider.name} (${domain}) - ${err.message}`);
+                logs.push(`ERR ${provider.name} → ${domain} (${err.name}: ${err.message})`);
                 continue;
             }
         }
         if (!found) {
-            debugLog.push(`⚠ ${provider.name} - No working domain found`);
+            logs.push(`DEAD ${provider.name} → all domains failed`);
         }
     }
 
-    // Phase 2: Aggregator scraping
+    // ═══════════════════════════════════════════
+    // PHASE 2: Aggregator scraping
+    // ═══════════════════════════════════════════
     const headers = {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
         'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
@@ -140,13 +142,17 @@ export default async function handler(req, res) {
     for (const aggUrl of aggregatorUrls) {
         try {
             const controller = new AbortController();
-            const timeout = setTimeout(() => controller.abort(), 4000);
+            const timeout = setTimeout(() => controller.abort(), 5000);
             const response = await fetch(aggUrl, { headers, signal: controller.signal, redirect: 'follow' });
             clearTimeout(timeout);
-            if (!response.ok) continue;
+            if (!response.ok) {
+                logs.push(`AGG FAIL ${new URL(aggUrl).hostname} (${response.status})`);
+                continue;
+            }
             const html = await response.text();
             const iframeRegex = /<iframe[^>]+(?:src|data-src|data-lazy-src)=["']([^"']+)["'][^>]*>/gi;
             let match;
+            let aggCount = 0;
             while ((match = iframeRegex.exec(html)) !== null) {
                 let url = match[1].trim();
                 if (url.startsWith('//')) url = `https:${url}`;
@@ -155,6 +161,7 @@ export default async function handler(req, res) {
                 if (!isValidScrapedUrl(url)) continue;
                 if (sources.some(s => s.url === url)) continue;
                 sources.push({ id: `agg_${sources.length}`, name: extractName(url), url });
+                aggCount++;
             }
             const dataUrlRegex = /(?:data-embed|data-src|data-url|data-href)["\s:=]+["'](https?:\/\/[^"']+)["']/gi;
             while ((match = dataUrlRegex.exec(html)) !== null) {
@@ -162,20 +169,20 @@ export default async function handler(req, res) {
                 if (!isValidScrapedUrl(url)) continue;
                 if (sources.some(s => s.url === url)) continue;
                 sources.push({ id: `agg_${sources.length}`, name: extractName(url), url });
+                aggCount++;
             }
-        } catch { continue; }
+            logs.push(`AGG OK ${new URL(aggUrl).hostname} → ${aggCount} sources`);
+        } catch (err) {
+            logs.push(`AGG ERR ${new URL(aggUrl).hostname} (${err.name})`);
+            continue;
+        }
     }
 
     const uniqueSources = Array.from(new Map(sources.map(s => [s.url, s])).values());
-    
-    // Log debug info in development
-    if (process.env.NODE_ENV === 'development' || req.query.debug === 'true') {
-        console.log('[STREAM DEBUG]', {
-            tmdbId,
-            type,
-            sourcesFound: uniqueSources.length,
-            debugLog
-        });
+
+    // Debug mode: return logs instead of sources
+    if (debug === 'true') {
+        return res.json({ logs, totalSources: uniqueSources.length });
     }
 
     res.setHeader('Cache-Control', 's-maxage=900, stale-while-revalidate=1800');
