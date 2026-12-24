@@ -1,12 +1,18 @@
 const DIRECT_PROVIDERS = [
-    { id: 'vidrock',  name: 'Roc',  domains: ['vidrock.net', 'vidrock.online', 'vidrock.to'] },
-    { id: 'vidlink',  name: 'Lin',  domains: ['vidlink.pro', 'vidlink.to', 'vidlink.io'] },
-    { id: 'vidfast',  name: 'Fas',  domains: ['vidfast.vc', 'vidfast.pro', 'vidfast.to'] },
-    { id: 'vidcore',  name: 'Cor',  domains: ['vidcore.io', 'vidcore.pro', 'vidcore.to'] },
-    { id: 'vidbolt',  name: 'Bol',  domains: ['vidbolt.pro', 'vidbolt.to', 'vidbolt.io'] },
-    { id: 'fmov',     name: 'Fmo',  domains: ['fmov.my', 'fmov.to', 'fmov.pro'] },
-    { id: 'primesrc', name: 'Pri',  domains: ['primesrc.me', 'primesrc.pro', 'primesrc.to'] },
-    { id: '0vidads',  name: '0vi',  domains: ['0vidads.top', '0vidads.to', '0vidads.pro'] },
+    { id: 'vidrock',  name: 'Roc',  domains: [
+        'vidrock.net', 'vidrock.online', 'vidrock.to', 'vidrock.pro', 
+        'vidrock.vc', 'vidrock.cc', 'vidrock.st', 'vidrock.io'
+    ] },
+    { id: 'vidlink',  name: 'Lin',  domains: ['vidlink.pro', 'vidlink.to', 'vidlink.io', 'vidlink.net'] },
+    { id: 'vidfast',  name: 'Fas',  domains: ['vidfast.vc', 'vidfast.pro', 'vidfast.to', 'vidfast.net'] },
+    { id: 'vidcore',  name: 'Cor',  domains: [
+        'vidcore.io', 'vidcore.pro', 'vidcore.to', 'vidcore.net',
+        'vidcore.vc', 'vidcore.cc', 'vidcore.st', 'vidcore.online'
+    ] },
+    { id: 'vidbolt',  name: 'Bol',  domains: ['vidbolt.pro', 'vidbolt.to', 'vidbolt.io', 'vidbolt.net'] },
+    { id: 'fmov',     name: 'Fmo',  domains: ['fmov.my', 'fmov.to', 'fmov.pro', 'fmov.net'] },
+    { id: 'primesrc', name: 'Pri',  domains: ['primesrc.me', 'primesrc.pro', 'primesrc.to', 'primesrc.net'] },
+    { id: '0vidads',  name: '0vi',  domains: ['0vidads.top', '0vidads.to', '0vidads.pro', '0vidads.net'] },
 ];
 
 const BLOCKED_PATTERNS = [
@@ -73,9 +79,11 @@ export default async function handler(req, res) {
     if (!tmdbId || !type) return res.status(400).json({ error: 'missing_params' });
 
     const sources = [];
+    const debugLog = []; // Add debug logging
 
     // Phase 1: Direct construction
     for (const provider of DIRECT_PROVIDERS) {
+        let found = false;
         for (const domain of provider.domains) {
             try {
                 const testUrl = `https://${domain}/`;
@@ -91,9 +99,19 @@ export default async function handler(req, res) {
                 if (response.status >= 200 && response.status < 400) {
                     const embedUrl = buildDirectUrl(provider, domain, tmdbId, type, season, episode);
                     sources.push({ id: provider.id, name: provider.name, url: embedUrl });
+                    debugLog.push(`✓ ${provider.name} (${domain})`);
+                    found = true;
                     break;
+                } else {
+                    debugLog.push(`✗ ${provider.name} (${domain}) - Status ${response.status}`);
                 }
-            } catch { continue; }
+            } catch (err) {
+                debugLog.push(`✗ ${provider.name} (${domain}) - ${err.message}`);
+                continue;
+            }
+        }
+        if (!found) {
+            debugLog.push(`⚠ ${provider.name} - No working domain found`);
         }
     }
 
@@ -149,6 +167,17 @@ export default async function handler(req, res) {
     }
 
     const uniqueSources = Array.from(new Map(sources.map(s => [s.url, s])).values());
+    
+    // Log debug info in development
+    if (process.env.NODE_ENV === 'development' || req.query.debug === 'true') {
+        console.log('[STREAM DEBUG]', {
+            tmdbId,
+            type,
+            sourcesFound: uniqueSources.length,
+            debugLog
+        });
+    }
+
     res.setHeader('Cache-Control', 's-maxage=900, stale-while-revalidate=1800');
     res.json({ sources: uniqueSources, count: uniqueSources.length });
 }
