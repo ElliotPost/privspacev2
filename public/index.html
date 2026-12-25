@@ -5,11 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Nexa</title>
 <meta name="description" content="Watch films and series. Curated streaming, zero friction.">
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%2318181b'/><text x='16' y='22' font-size='16' font-weight='bold' fill='%23a78bfa' text-anchor='middle'>N</text></svg>">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23000'/><text x='16' y='22' font-size='16' font-weight='bold' fill='%23a78bfa' text-anchor='middle'>N</text></svg>">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+
+<!-- Starfield background -->
+<div id="starfield"></div>
 
 <!-- ═══════════ AUTH ═══════════ -->
 <div id="auth-layer">
@@ -75,7 +78,7 @@
             <div class="hero-content">
                 <h2 id="hero-title"></h2>
                 <p id="hero-plot"></p>
-                <button id="hero-play" class="btn-primary">Play</button>
+                <button id="hero-play" class="btn-play">Play</button>
             </div>
         </section>
 
@@ -112,6 +115,27 @@
     </footer>
 </div>
 
+<!-- ═══════════ DETAIL SCREEN ═══════════ -->
+<div id="detail-modal" class="modal hidden">
+    <div class="detail-content">
+        <button id="close-detail" class="modal-close">&times;</button>
+        <div class="detail-backdrop">
+            <img id="detail-bg" src="" alt="">
+            <div class="detail-backdrop-gradient"></div>
+        </div>
+        <div class="detail-body">
+            <h1 id="detail-title"></h1>
+            <div id="detail-meta" class="detail-meta"></div>
+            <p id="detail-desc" class="detail-desc"></p>
+            <div id="detail-cast" class="detail-cast"></div>
+            <div class="detail-actions">
+                <button id="detail-play" class="btn-play">Play</button>
+                <button id="detail-trailer" class="btn-ghost hidden">Trailer</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- ═══════════ PLAYER MODAL ═══════════ -->
 <div id="player-modal" class="modal hidden">
     <div class="modal-content">
@@ -121,7 +145,7 @@
             <div id="p-meta" class="meta-row"></div>
         </div>
 
-        <!-- Cast & Crew -->
+        <!-- Cast -->
         <div id="p-cast" class="cast-row"></div>
 
         <!-- Player Stage -->
@@ -223,12 +247,15 @@
         <button id="close-changelog" class="modal-close">&times;</button>
         <h2>What's New</h2>
         <div class="changelog-body">
-            <div class="cl-item"><span class="cl-tag new">New</span> Redesigned interface for a cleaner viewing experience.</div>
-            <div class="cl-item"><span class="cl-tag new">New</span> Cast & crew information on every title.</div>
-            <div class="cl-item"><span class="cl-tag new">New</span> "Coming Soon" section for upcoming releases.</div>
-            <div class="cl-item"><span class="cl-tag fix">Fix</span> Improved source reliability and loading times.</div>
-            <div class="cl-item"><span class="cl-tag fix">Fix</span> Continue Watching no longer duplicates entries.</div>
-            <div class="cl-item"><span class="cl-tag fix">Fix</span> Inactive titles auto-clear after 15 days.</div>
+            <div class="cl-item"><span class="cl-tag new">New</span> Complete UI overhaul — pure black theme, starfield, purple glow effects.</div>
+            <div class="cl-item"><span class="cl-tag new">New</span> Detail screen before playback — full info, cast, description, trailer.</div>
+            <div class="cl-item"><span class="cl-tag new">New</span> loading screen to fix unloaded website issue.</div>
+            <div class="cl-item"><span class="cl-tag new">New</span> Cast & crew on every title.</div>
+            <div class="cl-item"><span class="cl-tag new">New</span> "Coming Soon" section now correctly filters by release date.</div>
+            <div class="cl-item"><span class="cl-tag fix">Fix</span> Continue Watching now saves and displays correctly.</div>
+            <div class="cl-item"><span class="cl-tag fix">Fix</span> Duplicate entries eliminated via proper upsert.</div>
+            <div class="cl-item"><span class="cl-tag fix">Fix</span> Source resolver uses dual-phase hybrid system.</div>
+            <div class="cl-item"><span class="cl-tag fix">Fix</span> 15-day auto-cleanup for inactive watch history.</div>
         </div>
         <button id="btn-close-changelog" class="btn-primary">Continue</button>
     </div>
