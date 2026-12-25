@@ -170,7 +170,6 @@ function showSkeletons() {
 
 async function loadHero() {
     try {
-        // Use now_playing for recently released major titles
         const data = await tmdb('movie/now_playing', { region: 'US' });
         const items = (data.results || []).filter(r => r.backdrop_path && r.overview);
         const pick = items[Math.floor(Math.random() * Math.min(items.length, 5))];
@@ -185,22 +184,38 @@ async function loadHero() {
 
 async function loadContinue() {
     let items = [];
-    try { items = await apiCall('/history'); } catch (err) { console.warn('History load failed:', err); }
+    try {
+        items = await apiCall('/history');
+    } catch (err) {
+        console.warn('History load failed:', err);
+        $('continue-section').classList.add('hidden');
+        return;
+    }
+
     const sec = $('continue-section'), rail = $('continue-row');
-    if (!items || !items.length) { sec.classList.add('hidden'); return; }
+
+    if (!items || !Array.isArray(items) || items.length === 0) {
+        sec.classList.add('hidden');
+        return;
+    }
+
     sec.classList.remove('hidden');
     rail.innerHTML = '';
+
     items.forEach(h => {
-        if (!h.poster_path) return;
+        const posterUrl = h.poster_path
+            ? `https://image.tmdb.org/t/p/w342${h.poster_path}`
+            : 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300"><rect fill="%231a1a1e" width="200" height="300"/><text x="100" y="150" font-size="14" fill="%23555" text-anchor="middle">No Image</text></svg>';
+
+        const progress = Math.min(Math.floor(Math.random() * 70) + 15, 90);
         const card = document.createElement('div');
         card.className = 'media-card';
         card.style.width = '130px';
-        const progress = Math.min(Math.floor(Math.random() * 70) + 15, 90);
         card.innerHTML = `
-            ${h.type === 'tv' ? `<div class="card-badge">S${h.season} E${h.episode}</div>` : ''}
-            <img src="https://image.tmdb.org/t/p/w342${h.poster_path}" alt="${esc(h.title)}" loading="lazy">
+            ${h.type === 'tv' && h.season > 0 ? `<div class="card-badge">S${h.season} E${h.episode}</div>` : ''}
+            <img src="${posterUrl}" alt="${esc(h.title || 'Unknown')}" loading="lazy">
             <div class="card-body">
-                <h4>${esc(h.title)}</h4>
+                <h4>${esc(h.title || 'Unknown Title')}</h4>
                 <div class="progress-track"><div class="progress-fill" style="width:${progress}%"></div></div>
             </div>`;
         card.onclick = () => resume(h);
@@ -215,25 +230,40 @@ async function loadRows() {
 
     for (const cfg of ROWS[mode]) {
         try {
-            const data = await tmdb(cfg.path, { sort_by: 'popularity.desc', with_original_language: currentLang === 'hi' ? 'hi' : 'en', ...cfg.q });
+            let data;
+
+            // Coming Soon uses its own endpoint with no extra params
+            if (cfg.comingSoon) {
+                data = await tmdb('movie/upcoming', { region: 'US' });
+            } else {
+                data = await tmdb(cfg.path, {
+                    sort_by: 'popularity.desc',
+                    with_original_language: currentLang === 'hi' ? 'hi' : 'en',
+                    ...cfg.q
+                });
+            }
+
             let items = (data.results || []).filter(r => r.poster_path).slice(0, 14);
 
-            // For "Coming Soon" row, filter out already-released movies
+            // For Coming Soon, only show movies not yet released
             if (cfg.comingSoon) {
                 items = items.filter(item => {
-                    const releaseDate = item.release_date || item.first_air_date;
+                    const releaseDate = item.release_date;
                     return releaseDate && releaseDate > today;
                 });
             }
 
             if (!items.length) continue;
+
             const sec = document.createElement('section');
             sec.className = 'section';
             sec.innerHTML = `<h3 class="section-title">${cfg.title}</h3><div class="rail"></div>`;
             const rail = sec.querySelector('.rail');
             items.forEach(item => rail.appendChild(makeCard(item, mode, cfg.comingSoon)));
             host.appendChild(sec);
-        } catch (err) { console.warn(`Row "${cfg.title}" failed:`, err); }
+        } catch (err) {
+            console.warn(`Row "${cfg.title}" failed:`, err);
+        }
     }
 }
 
@@ -242,7 +272,7 @@ function makeCard(item, type, isComingSoonSection = false) {
     const year = (item.release_date || item.first_air_date || '').slice(0, 4);
     const rating = item.vote_average ? item.vote_average.toFixed(1) : '';
 
-    // Check if this specific item is actually coming soon (not yet released)
+    // Check if this specific item is actually coming soon based on release date
     const today = new Date().toISOString().split('T')[0];
     const releaseDate = item.release_date || item.first_air_date;
     const isActuallyComingSoon = releaseDate && releaseDate > today;
