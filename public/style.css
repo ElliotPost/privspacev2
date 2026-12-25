@@ -1,17 +1,18 @@
 /* ═══════════ VARIABLES ═══════════ */
 :root {
-    --bg: #141414;
-    --surface: #1f1f1f;
-    --surface-hover: #2a2a2a;
+    --bg: #000000;
+    --surface: #0d0d0f;
+    --surface-hover: #1a1a1e;
     --text: #e5e5e5;
     --text-muted: #8c8c8c;
     --accent: #a78bfa;
-    --accent-dim: rgba(167, 139, 250, 0.15);
+    --accent-dim: rgba(167, 139, 250, 0.12);
+    --accent-glow: rgba(167, 139, 250, 0.3);
     --danger: #ef4444;
     --success: #22c55e;
     --radius: 8px;
     --radius-lg: 12px;
-    --shadow: 0 4px 24px rgba(0,0,0,0.4);
+    --shadow: 0 8px 32px rgba(0,0,0,0.6);
     --transition: 0.2s ease;
 }
 
@@ -29,8 +30,50 @@ body {
 
 .hidden { display: none !important; }
 
+/* ═══════════ STARFIELD ═══════════ */
+#starfield {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+}
+.star {
+    position: absolute;
+    width: 2px;
+    height: 2px;
+    background: rgba(255, 255, 255, 0.4);
+    border-radius: 50%;
+    animation: twinkle 3s ease-in-out infinite;
+}
+.star.bright {
+    width: 3px;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.7);
+}
+@keyframes twinkle {
+    0%, 100% { opacity: 0.3; }
+    50% { opacity: 1; }
+}
+.shooting-star {
+    position: absolute;
+    width: 80px;
+    height: 1px;
+    background: linear-gradient(90deg, rgba(167, 139, 250, 0.6), transparent);
+    animation: shoot 3s linear infinite;
+    opacity: 0;
+}
+@keyframes shoot {
+    0% { opacity: 0; transform: translateX(0) translateY(0); }
+    5% { opacity: 1; }
+    20% { opacity: 0; transform: translateX(300px) translateY(150px); }
+    100% { opacity: 0; transform: translateX(300px) translateY(150px); }
+}
+
 /* ═══════════ AUTH ═══════════ */
 #auth-layer {
+    position: relative;
+    z-index: 1;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -43,6 +86,7 @@ body {
     padding: 48px 36px;
     background: var(--surface);
     border-radius: var(--radius-lg);
+    border: 1px solid rgba(255,255,255,0.06);
     box-shadow: var(--shadow);
 }
 .auth-logo {
@@ -109,8 +153,8 @@ input, select {
     width: 100%;
     padding: 11px 14px;
     margin-bottom: 14px;
-    background: var(--bg);
-    border: 1px solid #333;
+    background: var(--surface);
+    border: 1px solid #2a2a2e;
     border-radius: var(--radius);
     color: var(--text);
     font-family: inherit;
@@ -138,16 +182,30 @@ input::placeholder { color: #555; }
 
 .btn-ghost {
     background: none;
-    border: 1px solid #444;
+    border: 1px solid #3a3a3e;
     border-radius: var(--radius);
     color: var(--text-muted);
-    padding: 7px 14px;
+    padding: 8px 16px;
     font-family: inherit;
     font-size: 0.85rem;
     cursor: pointer;
     transition: all var(--transition);
 }
 .btn-ghost:hover { border-color: var(--text); color: var(--text); }
+
+.btn-play {
+    padding: 12px 36px;
+    background: var(--accent);
+    border: none;
+    border-radius: var(--radius);
+    color: #fff;
+    font-family: inherit;
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity var(--transition);
+}
+.btn-play:hover { opacity: 0.85; }
 
 /* ═══════════ NAV ═══════════ */
 #nav {
@@ -158,9 +216,9 @@ input::placeholder { color: #555; }
     justify-content: space-between;
     align-items: center;
     padding: 14px 5%;
-    background: rgba(20, 20, 20, 0.92);
+    background: rgba(0, 0, 0, 0.92);
     backdrop-filter: blur(12px);
-    border-bottom: 1px solid rgba(255,255,255,0.06);
+    border-bottom: 1px solid rgba(255,255,255,0.04);
 }
 .nav-left { display: flex; align-items: center; gap: 32px; }
 .nav-logo { font-size: 1.3rem; font-weight: 700; letter-spacing: -0.5px; }
@@ -208,7 +266,11 @@ input::placeholder { color: #555; }
 .user-tag { font-size: 0.85rem; color: var(--accent); font-weight: 500; }
 
 /* ═══════════ LAYOUT ═══════════ */
-.container { padding: 0 5% 60px; }
+.container {
+    position: relative;
+    z-index: 1;
+    padding: 0 5% 60px;
+}
 .section { margin-bottom: 8px; }
 .section-title {
     font-size: 1.1rem;
@@ -220,7 +282,7 @@ input::placeholder { color: #555; }
 /* ═══════════ HERO ═══════════ */
 .hero {
     position: relative;
-    height: 420px;
+    height: 440px;
     margin: 0 -5% 20px;
     overflow: hidden;
 }
@@ -255,7 +317,6 @@ input::placeholder { color: #555; }
     -webkit-box-orient: vertical;
     overflow: hidden;
 }
-.hero-content .btn-primary { width: auto; padding: 10px 28px; }
 
 /* ═══════════ CARDS ═══════════ */
 .rail {
@@ -280,20 +341,24 @@ input::placeholder { color: #555; }
     border-radius: var(--radius);
     overflow: hidden;
     cursor: pointer;
-    background: var(--surface);
+    background: transparent;
     transition: transform var(--transition), box-shadow var(--transition);
 }
 .media-card:hover {
-    transform: translateY(-4px);
-    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+    transform: translateY(-4px) scale(1.02);
+    box-shadow: 0 0 20px var(--accent-glow), 0 0 40px rgba(167, 139, 250, 0.1);
 }
 .media-card img {
     width: 100%;
     aspect-ratio: 2/3;
     object-fit: cover;
     display: block;
+    border-radius: var(--radius);
 }
-.card-body { padding: 10px 12px; }
+.card-body {
+    padding: 10px 12px;
+    background: transparent;
+}
 .card-body h4 {
     font-size: 0.8rem;
     font-weight: 500;
@@ -304,10 +369,10 @@ input::placeholder { color: #555; }
 }
 .card-body span { font-size: 0.72rem; color: var(--text-muted); }
 
-/* Progress bar on continue watching */
+/* Progress bar */
 .progress-track {
     height: 3px;
-    background: #333;
+    background: #2a2a2e;
     border-radius: 2px;
     margin-top: 6px;
     overflow: hidden;
@@ -316,10 +381,9 @@ input::placeholder { color: #555; }
     height: 100%;
     background: var(--accent);
     border-radius: 2px;
-    transition: width 0.3s ease;
 }
 
-/* Card badge (episode info) */
+/* Card badge */
 .card-badge {
     position: absolute;
     top: 8px;
@@ -347,13 +411,12 @@ input::placeholder { color: #555; }
     z-index: 2;
 }
 
-/* ═══════════ SKELETON LOADING ═══════════ */
+/* ═══════════ SKELETON ═══════════ */
 .skeleton-card {
     flex-shrink: 0;
     width: 148px;
     border-radius: var(--radius);
     overflow: hidden;
-    background: var(--surface);
 }
 .skeleton-poster {
     width: 100%;
@@ -361,6 +424,7 @@ input::placeholder { color: #555; }
     background: linear-gradient(90deg, var(--surface) 25%, var(--surface-hover) 50%, var(--surface) 75%);
     background-size: 200% 100%;
     animation: shimmer 1.5s infinite;
+    border-radius: var(--radius);
 }
 .skeleton-text {
     height: 12px;
@@ -381,7 +445,7 @@ input::placeholder { color: #555; }
     position: fixed;
     inset: 0;
     z-index: 1000;
-    background: rgba(0,0,0,0.85);
+    background: rgba(0,0,0,0.9);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -398,6 +462,7 @@ input::placeholder { color: #555; }
     box-shadow: var(--shadow);
     max-height: 90vh;
     overflow-y: auto;
+    border: 1px solid rgba(255,255,255,0.06);
 }
 .modal-sm { max-width: 440px; }
 .modal-lg { max-width: 1000px; }
@@ -411,10 +476,110 @@ input::placeholder { color: #555; }
     font-size: 1.5rem;
     cursor: pointer;
     line-height: 1;
+    z-index: 10;
     transition: color var(--transition);
 }
 .modal-close:hover { color: var(--text); }
 .modal-content h2 { font-size: 1.3rem; font-weight: 600; margin-bottom: 16px; }
+
+/* ═══════════ DETAIL SCREEN ═══════════ */
+.detail-content {
+    position: relative;
+    width: 90%;
+    max-width: 800px;
+    background: var(--surface);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    box-shadow: var(--shadow);
+    max-height: 90vh;
+    overflow-y: auto;
+    border: 1px solid rgba(255,255,255,0.06);
+}
+.detail-backdrop {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16/9;
+    overflow: hidden;
+}
+.detail-backdrop img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.detail-backdrop-gradient {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to top, var(--surface) 5%, transparent 60%);
+}
+.detail-body {
+    padding: 24px 32px 32px;
+    margin-top: -40px;
+    position: relative;
+    z-index: 1;
+}
+.detail-body h1 {
+    font-size: 1.8rem;
+    font-weight: 700;
+    margin-bottom: 10px;
+    letter-spacing: -0.5px;
+}
+.detail-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+.detail-meta span {
+    background: var(--bg);
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
+.detail-meta .meta-rating {
+    background: var(--accent-dim);
+    color: var(--accent);
+    font-weight: 600;
+}
+.detail-desc {
+    font-size: 0.9rem;
+    line-height: 1.7;
+    color: var(--text-muted);
+    margin-bottom: 20px;
+    max-height: 120px;
+    overflow-y: auto;
+}
+.detail-cast {
+    display: flex;
+    gap: 14px;
+    margin-bottom: 24px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+}
+.detail-cast-item {
+    text-align: center;
+    flex-shrink: 0;
+}
+.detail-cast-item img {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    object-fit: cover;
+    margin-bottom: 4px;
+}
+.detail-cast-item span {
+    display: block;
+    font-size: 0.68rem;
+    color: var(--text-muted);
+    max-width: 64px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.detail-actions {
+    display: flex;
+    gap: 12px;
+}
 
 /* ═══════════ PLAYER ═══════════ */
 .player-header { margin-bottom: 12px; }
@@ -427,9 +592,7 @@ input::placeholder { color: #555; }
     font-size: 0.78rem;
     color: var(--text-muted);
 }
-.meta-row .rating-badge { background: var(--accent-dim); color: var(--accent); font-weight: 600; }
 
-/* Cast row */
 .cast-row {
     display: flex;
     gap: 16px;
@@ -455,7 +618,6 @@ input::placeholder { color: #555; }
     white-space: nowrap;
 }
 
-/* Stage */
 .stage {
     position: relative;
     width: 100%;
@@ -481,7 +643,7 @@ input::placeholder { color: #555; }
 .spinner {
     width: 32px;
     height: 32px;
-    border: 3px solid #333;
+    border: 3px solid #2a2a2e;
     border-top-color: var(--accent);
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
@@ -527,7 +689,7 @@ input::placeholder { color: #555; }
 .chip {
     padding: 6px 14px;
     background: var(--bg);
-    border: 1px solid #333;
+    border: 1px solid #2a2a2e;
     border-radius: 6px;
     color: var(--text-muted);
     font-family: inherit;
@@ -550,7 +712,7 @@ input::placeholder { color: #555; }
 .ep {
     padding: 8px 10px;
     background: var(--bg);
-    border: 1px solid #2a2a2a;
+    border: 1px solid #2a2a2e;
     border-radius: 6px;
     cursor: pointer;
     font-size: 0.78rem;
@@ -563,14 +725,46 @@ input::placeholder { color: #555; }
 .ep.on { border-color: var(--accent); background: var(--accent-dim); }
 .ep b { display: block; color: var(--text); margin-bottom: 2px; }
 
-/* ═══════════ SETTINGS / ABOUT ═══════════ */
+/* ═══════════ FAKE LOADING SCREEN ═══════════ */
+.loading-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+}
+.loading-screen .loading-logo {
+    width: 48px;
+    height: 48px;
+    background: var(--accent);
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: #fff;
+    animation: pulse 1.2s ease-in-out infinite;
+}
+@keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.6; transform: scale(0.95); }
+}
+.loading-screen span {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}
+
+/* ═══════════ SETTINGS / ABOUT / CHANGELOG ═══════════ */
 .settings-group { margin-top: 8px; }
 .field-label { display: block; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 6px; }
 .msg { font-size: 0.85rem; margin-top: 10px; min-height: 20px; }
 .about-body p { font-size: 0.9rem; color: var(--text-muted); margin-bottom: 12px; line-height: 1.6; }
 .about-legal { font-size: 0.8rem; color: #555; margin-top: 20px; }
-
-/* ═══════════ CHANGELOG ═══════════ */
 .changelog-body { margin-bottom: 20px; }
 .cl-item {
     display: flex;
@@ -606,7 +800,7 @@ input::placeholder { color: #555; }
 .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
 .tab-btn {
     background: var(--bg);
-    border: 1px solid #333;
+    border: 1px solid #2a2a2e;
     border-radius: 6px;
     padding: 7px 16px;
     color: var(--text-muted);
@@ -621,7 +815,7 @@ input::placeholder { color: #555; }
 .user-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; max-height: 380px; overflow-y: auto; }
 .user-card {
     background: var(--bg);
-    border: 1px solid #2a2a2a;
+    border: 1px solid #2a2a2e;
     border-radius: var(--radius);
     padding: 14px;
 }
@@ -632,7 +826,7 @@ input::placeholder { color: #555; }
 .action-btn {
     padding: 5px 10px;
     border-radius: 5px;
-    border: 1px solid #444;
+    border: 1px solid #3a3a3e;
     background: none;
     color: var(--text-muted);
     font-size: 0.72rem;
@@ -654,13 +848,15 @@ input::placeholder { color: #555; }
 .badge.freemium { background: rgba(255,255,255,0.08); color: var(--text-muted); }
 .badge.banned { background: rgba(239,68,68,0.15); color: var(--danger); }
 .audit-log { max-height: 380px; overflow-y: auto; font-family: 'SF Mono', 'Fira Code', monospace; font-size: 0.75rem; }
-.log-entry { padding: 7px 10px; border-bottom: 1px solid #222; display: flex; gap: 10px; flex-wrap: wrap; }
+.log-entry { padding: 7px 10px; border-bottom: 1px solid #1a1a1e; display: flex; gap: 10px; flex-wrap: wrap; }
 .log-time { color: #555; }
 .log-action { color: var(--accent); font-weight: 600; }
 
 /* ═══════════ FOOTER ═══════════ */
 .site-footer {
-    border-top: 1px solid rgba(255,255,255,0.06);
+    position: relative;
+    z-index: 1;
+    border-top: 1px solid rgba(255,255,255,0.04);
     padding: 32px 5%;
     margin-top: 40px;
 }
@@ -689,4 +885,6 @@ input::placeholder { color: #555; }
     .grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
     .admin-form { grid-template-columns: 1fr; }
     .modal-content { padding: 24px 20px; }
+    .detail-body { padding: 20px 24px 28px; }
+    .detail-body h1 { font-size: 1.4rem; }
 }
