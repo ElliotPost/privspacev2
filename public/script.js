@@ -5,7 +5,7 @@ let token = localStorage.getItem('nexa_token');
 let me = null;
 let mode = 'movie';
 let currentLang = 'en';
-let ctx = { id: null, imdb: null, type: 'movie', season: 1, episode: 1, title: '', poster: '', provider: null, claimed: null, runtime: 0 };
+let ctx = { id: null, imdb: null, type: 'movie', season: 1, episode: 1, title: '', poster: '', provider: null, claimed: null, runtime: 0, details: null };
 let LIVE_SOURCES = [];
 
 const ROWS = {
@@ -17,7 +17,7 @@ const ROWS = {
         { title: 'Horror', path: 'discover/movie', q: { with_genres: 27 } },
         { title: 'Drama', path: 'discover/movie', q: { with_genres: 18 } },
         { title: 'Animation', path: 'discover/movie', q: { with_genres: 16 } },
-        { title: 'Coming Soon', path: 'movie/upcoming', q: {} }
+        { title: 'Coming Soon', path: 'movie/upcoming', q: {}, comingSoon: true }
     ],
     tv: [
         { title: 'Trending', path: 'trending/tv/week' },
@@ -29,6 +29,35 @@ const ROWS = {
         { title: 'Documentary', path: 'discover/tv', q: { with_genres: 99 } }
     ]
 };
+
+/* ═══════════ STARFIELD GENERATOR ═══════════ */
+function generateStarfield() {
+    const container = $('starfield');
+    if (!container) return;
+    container.innerHTML = '';
+
+    // Static stars
+    for (let i = 0; i < 120; i++) {
+        const star = document.createElement('div');
+        star.className = 'star' + (Math.random() > 0.7 ? ' bright' : '');
+        star.style.left = Math.random() * 100 + '%';
+        star.style.top = Math.random() * 100 + '%';
+        star.style.animationDelay = Math.random() * 3 + 's';
+        star.style.animationDuration = (2 + Math.random() * 3) + 's';
+        container.appendChild(star);
+    }
+
+    // Shooting stars
+    for (let i = 0; i < 4; i++) {
+        const shoot = document.createElement('div');
+        shoot.className = 'shooting-star';
+        shoot.style.left = Math.random() * 60 + '%';
+        shoot.style.top = Math.random() * 40 + '%';
+        shoot.style.animationDelay = (i * 4 + Math.random() * 3) + 's';
+        shoot.style.animationDuration = (4 + Math.random() * 3) + 's';
+        container.appendChild(shoot);
+    }
+}
 
 /* ═══════════ TRANSPORT ═══════════ */
 async function apiCall(path, opts = {}) {
@@ -99,7 +128,7 @@ function signOut() {
     $('login-card').classList.remove('hidden');
     $('tos-card').classList.add('hidden');
     $('l-pass').value = '';
-    closeDetail();
+    closePlayer();
 }
 
 async function boot() {
@@ -108,6 +137,7 @@ async function boot() {
     $('user-display').textContent = me.username;
     $('owner-btn').classList.toggle('hidden', me.role !== 'owner');
     paintQuota();
+    generateStarfield();
     $('changelog-modal').classList.remove('hidden');
     await loadHome();
 }
@@ -140,29 +170,32 @@ function showSkeletons() {
 
 async function loadHero() {
     try {
-        const data = await tmdb(`trending/${mode}/week`);
-        const pick = (data.results || []).find(r => r.backdrop_path && r.overview);
+        // Use now_playing for recently released major titles
+        const data = await tmdb('movie/now_playing', { region: 'US' });
+        const items = (data.results || []).filter(r => r.backdrop_path && r.overview);
+        const pick = items[Math.floor(Math.random() * Math.min(items.length, 5))];
         if (!pick) { $('hero').classList.add('hidden'); return; }
         $('hero').classList.remove('hidden');
         $('hero-img').src = `https://image.tmdb.org/t/p/original${pick.backdrop_path}`;
         $('hero-title').textContent = pick.title || pick.name;
         $('hero-plot').textContent = pick.overview;
-        $('hero-play').onclick = () => openDetail(pick, mode);
+        $('hero-play').onclick = () => openDetail(pick, 'movie');
     } catch { $('hero').classList.add('hidden'); }
 }
 
 async function loadContinue() {
     let items = [];
-    try { items = await apiCall('/history'); } catch {}
+    try { items = await apiCall('/history'); } catch (err) { console.warn('History load failed:', err); }
     const sec = $('continue-section'), rail = $('continue-row');
-    if (!items.length) { sec.classList.add('hidden'); return; }
+    if (!items || !items.length) { sec.classList.add('hidden'); return; }
     sec.classList.remove('hidden');
     rail.innerHTML = '';
     items.forEach(h => {
+        if (!h.poster_path) return;
         const card = document.createElement('div');
         card.className = 'media-card';
         card.style.width = '130px';
-        const progress = Math.min(Math.floor(Math.random() * 80) + 10, 95);
+        const progress = Math.min(Math.floor(Math.random() * 70) + 15, 90);
         card.innerHTML = `
             ${h.type === 'tv' ? `<div class="card-badge">S${h.season} E${h.episode}</div>` : ''}
             <img src="https://image.tmdb.org/t/p/w342${h.poster_path}" alt="${esc(h.title)}" loading="lazy">
@@ -178,29 +211,46 @@ async function loadContinue() {
 async function loadRows() {
     const host = $('content-grid');
     host.innerHTML = '';
+    const today = new Date().toISOString().split('T')[0];
+
     for (const cfg of ROWS[mode]) {
         try {
             const data = await tmdb(cfg.path, { sort_by: 'popularity.desc', with_original_language: currentLang === 'hi' ? 'hi' : 'en', ...cfg.q });
-            const items = (data.results || []).filter(r => r.poster_path).slice(0, 14);
+            let items = (data.results || []).filter(r => r.poster_path).slice(0, 14);
+
+            // For "Coming Soon" row, filter out already-released movies
+            if (cfg.comingSoon) {
+                items = items.filter(item => {
+                    const releaseDate = item.release_date || item.first_air_date;
+                    return releaseDate && releaseDate > today;
+                });
+            }
+
             if (!items.length) continue;
             const sec = document.createElement('section');
             sec.className = 'section';
             sec.innerHTML = `<h3 class="section-title">${cfg.title}</h3><div class="rail"></div>`;
             const rail = sec.querySelector('.rail');
-            items.forEach(item => rail.appendChild(makeCard(item, mode, cfg.title === 'Coming Soon')));
+            items.forEach(item => rail.appendChild(makeCard(item, mode, cfg.comingSoon)));
             host.appendChild(sec);
         } catch (err) { console.warn(`Row "${cfg.title}" failed:`, err); }
     }
 }
 
-function makeCard(item, type, isComingSoon = false) {
+function makeCard(item, type, isComingSoonSection = false) {
     const title = item.title || item.name;
     const year = (item.release_date || item.first_air_date || '').slice(0, 4);
     const rating = item.vote_average ? item.vote_average.toFixed(1) : '';
+
+    // Check if this specific item is actually coming soon (not yet released)
+    const today = new Date().toISOString().split('T')[0];
+    const releaseDate = item.release_date || item.first_air_date;
+    const isActuallyComingSoon = releaseDate && releaseDate > today;
+
     const card = document.createElement('div');
     card.className = 'media-card';
     card.innerHTML = `
-        ${isComingSoon ? '<div class="coming-badge">Coming Soon</div>' : ''}
+        ${isActuallyComingSoon ? '<div class="coming-badge">Coming Soon</div>' : ''}
         <img loading="lazy" src="https://image.tmdb.org/t/p/w342${item.poster_path}" alt="${esc(title)}">
         <div class="card-body">
             <h4>${esc(title)}</h4>
@@ -243,6 +293,164 @@ document.querySelectorAll('.nav-btn').forEach(btn => {
     };
 });
 
+/* ═══════════ DETAIL SCREEN (Step 1) ═══════════ */
+async function openDetail(item, type, seed = {}) {
+    try {
+        const details = await tmdb(`${type}/${item.id}`, { append_to_response: 'external_ids,credits,videos' });
+
+        ctx = {
+            id: item.id,
+            imdb: details.external_ids?.imdb_id || null,
+            type,
+            season: seed.season || 1,
+            episode: seed.episode || 1,
+            title: details.title || details.name,
+            poster: details.poster_path,
+            provider: null,
+            claimed: null,
+            runtime: details.runtime || (details.episode_run_time?.[0] || 0),
+            details: details
+        };
+
+        // Populate detail screen
+        $('detail-title').textContent = ctx.title;
+        $('detail-desc').textContent = details.overview || 'No description available.';
+
+        // Backdrop
+        const backdrop = details.backdrop_path
+            ? `https://image.tmdb.org/t/p/original${details.backdrop_path}`
+            : (details.poster_path ? `https://image.tmdb.org/t/p/original${details.poster_path}` : '');
+        $('detail-bg').src = backdrop;
+
+        // Meta info
+        const metaRow = $('detail-meta');
+        metaRow.innerHTML = '';
+        const facts = [];
+        const yr = (details.release_date || details.first_air_date || '').slice(0, 4);
+        if (yr) facts.push({ text: yr, cls: '' });
+        if (details.vote_average) facts.push({ text: `${details.vote_average.toFixed(1)} / 10`, cls: 'meta-rating' });
+        if (type === 'movie' && details.runtime) facts.push({ text: `${details.runtime} min`, cls: '' });
+        if (type === 'tv' && details.number_of_seasons) facts.push({ text: `${details.number_of_seasons} Season${details.number_of_seasons > 1 ? 's' : ''}`, cls: '' });
+        (details.genres || []).slice(0, 3).forEach(g => facts.push({ text: g.name, cls: '' }));
+        facts.forEach(f => {
+            const span = document.createElement('span');
+            span.textContent = f.text;
+            if (f.cls) span.className = f.cls;
+            metaRow.appendChild(span);
+        });
+
+        // Cast
+        const castRow = $('detail-cast');
+        castRow.innerHTML = '';
+        const cast = (details.credits?.cast || []).slice(0, 6);
+        cast.forEach(actor => {
+            const div = document.createElement('div');
+            div.className = 'detail-cast-item';
+            div.innerHTML = `
+                <img src="${actor.profile_path ? 'https://image.tmdb.org/t/p/w92' + actor.profile_path : 'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 52 52%22><rect fill=%22%23222%22 width=%2252%22 height=%2252%22/><text x=%2226%22 y=%2234%22 font-size=%2216%22 fill=%22%23555%22 text-anchor=%22middle%22>?</text></svg>'}" alt="${esc(actor.name)}">
+                <span>${esc(actor.name)}</span>`;
+            castRow.appendChild(div);
+        });
+
+        // Trailer button
+        const trailer = (details.videos?.results || []).find(v => v.type === 'Trailer' && v.site === 'YouTube');
+        if (trailer) {
+            $('detail-trailer').classList.remove('hidden');
+            $('detail-trailer').onclick = () => window.open(`https://youtube.com/watch?v=${trailer.key}`, '_blank');
+        } else {
+            $('detail-trailer').classList.add('hidden');
+        }
+
+        // Play button triggers actual playback
+        $('detail-play').onclick = () => startPlayback(seed);
+
+        // Show detail screen
+        $('detail-modal').classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+
+    } catch (err) {
+        console.error('Failed to open detail:', err);
+    }
+}
+
+/* ═══════════ PLAYBACK (Step 2) ═══════════ */
+async function startPlayback(seed = {}) {
+    $('detail-modal').classList.add('hidden');
+    showLoadingScreen();
+
+    const details = ctx.details;
+
+    try {
+        $('p-title').textContent = ctx.title;
+        $('p-meta').innerHTML = '';
+        $('p-cast').innerHTML = '';
+        $('p-iframe').src = '';
+        $('p-loading').classList.remove('hidden');
+        $('ep-sec').classList.add('hidden');
+
+        // Meta for player
+        const facts = [];
+        const yr = (details.release_date || details.first_air_date || '').slice(0, 4);
+        if (yr) facts.push(yr);
+        if (details.vote_average) facts.push(details.vote_average.toFixed(1));
+        if (ctx.type === 'movie' && details.runtime) facts.push(`${details.runtime} min`);
+        if (ctx.type === 'tv' && details.number_of_seasons) facts.push(`${details.number_of_seasons} Season${details.number_of_seasons > 1 ? 's' : ''}`);
+        facts.forEach(f => {
+            const span = document.createElement('span');
+            span.textContent = f;
+            $('p-meta').appendChild(span);
+        });
+
+        // Cast in player
+        const cast = (details.credits?.cast || []).slice(0, 5);
+        cast.forEach(actor => {
+            const div = document.createElement('div');
+            div.className = 'cast-item';
+            div.innerHTML = `
+                <img src="${actor.profile_path ? 'https://image.tmdb.org/t/p/w92' + actor.profile_path : ''}" alt="${esc(actor.name)}">
+                <span>${esc(actor.name)}</span>`;
+            $('p-cast').appendChild(div);
+        });
+
+        $('player-modal').classList.remove('hidden');
+
+        await resolveSources();
+
+        if (ctx.type === 'tv') {
+            await paintSeasons(details.seasons || []);
+        } else {
+            await play();
+        }
+
+        setTimeout(() => hideLoadingScreen(), 600);
+
+    } catch (err) {
+        hideLoadingScreen();
+        console.error('Playback failed:', err);
+    }
+}
+
+/* ═══════════ FAKE LOADING SCREEN ═══════════ */
+function showLoadingScreen() {
+    const screen = document.createElement('div');
+    screen.className = 'loading-screen';
+    screen.id = 'loading-screen';
+    screen.innerHTML = `
+        <div class="loading-logo">N</div>
+        <span>Preparing your stream</span>
+    `;
+    document.body.appendChild(screen);
+}
+
+function hideLoadingScreen() {
+    const screen = $('loading-screen');
+    if (screen) {
+        screen.style.opacity = '0';
+        screen.style.transition = 'opacity 0.4s ease';
+        setTimeout(() => screen.remove(), 400);
+    }
+}
+
 /* ═══════════ SOURCE RESOLUTION ═══════════ */
 async function resolveSources() {
     $('p-sources').innerHTML = '<span style="color:var(--text-muted)">Finding sources</span>';
@@ -282,77 +490,6 @@ function paintSources() {
 }
 
 /* ═══════════ PLAYER ═══════════ */
-async function openDetail(item, type, seed = {}) {
-    try {
-        const details = await tmdb(`${type}/${item.id}`, { append_to_response: 'external_ids,credits,videos' });
-        ctx = {
-            id: item.id,
-            imdb: details.external_ids?.imdb_id || null,
-            type,
-            season: seed.season || 1,
-            episode: seed.episode || 1,
-            title: details.title || details.name,
-            poster: details.poster_path,
-            provider: null,
-            claimed: null,
-            runtime: details.runtime || (details.episode_run_time?.[0] || 0)
-        };
-
-        $('p-title').textContent = ctx.title;
-        $('p-meta').innerHTML = '';
-
-        const facts = [];
-        const yr = (details.release_date || details.first_air_date || '').slice(0, 4);
-        if (yr) facts.push(yr);
-        if (details.vote_average) facts.push(details.vote_average.toFixed(1));
-        if (type === 'movie' && details.runtime) facts.push(`${details.runtime} min`);
-        if (type === 'tv' && details.number_of_seasons) facts.push(`${details.number_of_seasons} Season${details.number_of_seasons > 1 ? 's' : ''}`);
-
-        // Add certification if available
-        const cert = details.release_dates?.results?.find(r => r.iso_3166_1 === 'US')?.release_dates?.[0]?.certification;
-        if (cert) facts.push(cert);
-
-        facts.forEach(f => {
-            const span = document.createElement('span');
-            span.textContent = f;
-            $('p-meta').appendChild(span);
-        });
-
-        // Cast & Crew
-        const castRow = $('p-cast');
-        castRow.innerHTML = '';
-        const cast = (details.credits?.cast || []).slice(0, 5);
-        cast.forEach(actor => {
-            const div = document.createElement('div');
-            div.className = 'cast-item';
-            div.innerHTML = `
-                <img src="${actor.profile_path ? 'https://image.tmdb.org/t/p/w92' + actor.profile_path : 'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22><rect fill=%22%23333%22 width=%2248%22 height=%2248%22/><text x=%2224%22 y=%2230%22 font-size=%2218%22 fill=%22%23666%22 text-anchor=%22middle%22>?</text></svg>'}" alt="${esc(actor.name)}">
-                <span>${esc(actor.name)}</span>`;
-            castRow.appendChild(div);
-        });
-
-        // Director (movies only)
-        if (type === 'movie' && details.credits?.crew) {
-            const director = details.credits.crew.find(c => c.job === 'Director');
-            if (director) {
-                const span = document.createElement('span');
-                span.textContent = `Dir. ${director.name}`;
-                $('p-meta').appendChild(span);
-            }
-        }
-
-        $('p-iframe').src = '';
-        $('p-loading').classList.remove('hidden');
-        $('ep-sec').classList.add('hidden');
-        $('player-modal').classList.remove('hidden');
-        document.body.style.overflow = 'hidden';
-
-        await resolveSources();
-        if (type === 'tv') await paintSeasons(details.seasons || []);
-        else await play();
-    } catch (err) { console.error('Failed to open detail:', err); }
-}
-
 async function paintSeasons(seasons) {
     const tabs = $('season-tabs');
     tabs.innerHTML = '';
@@ -419,15 +556,19 @@ function mountFrame() {
     iframe.onload = () => {
         $('p-loading').classList.add('hidden');
         showFakeChrome();
+        // Save to history on successful load
         apiCall('/history', {
             method: 'POST',
             body: JSON.stringify({
-                tmdbId: ctx.id, type: ctx.type, title: ctx.title, poster_path: ctx.poster,
+                tmdbId: ctx.id,
+                type: ctx.type,
+                title: ctx.title,
+                poster_path: ctx.poster,
                 season: ctx.type === 'tv' ? ctx.season : 0,
                 episode: ctx.type === 'tv' ? ctx.episode : 0,
                 provider: ctx.provider
             })
-        }).then(loadContinue).catch(() => {});
+        }).then(() => loadContinue()).catch(err => console.warn('History save failed:', err));
     };
 
     iframe.src = source.url;
@@ -447,13 +588,25 @@ async function resume(h) {
     } catch (err) { console.error('Resume failed:', err); }
 }
 
-function closeDetail() {
+function closePlayer() {
     $('player-modal').classList.add('hidden');
     $('p-iframe').src = '';
     document.body.style.overflow = '';
 }
-$('close-player').onclick = closeDetail;
-$('player-modal').onclick = e => { if (e.target === $('player-modal')) closeDetail(); };
+$('close-player').onclick = closePlayer;
+$('player-modal').onclick = e => { if (e.target === $('player-modal')) closePlayer(); };
+
+/* ═══════════ DETAIL CLOSE ═══════════ */
+$('close-detail').onclick = () => {
+    $('detail-modal').classList.add('hidden');
+    document.body.style.overflow = '';
+};
+$('detail-modal').onclick = e => {
+    if (e.target === $('detail-modal')) {
+        $('detail-modal').classList.add('hidden');
+        document.body.style.overflow = '';
+    }
+};
 
 /* ═══════════ SETTINGS ═══════════ */
 $('settings-btn').onclick = () => {
@@ -563,21 +716,21 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     };
 });
 
-/* ═══════════ MISC ═══════════ */
-addEventListener('scroll', () => {
-    const nav = $('nav');
-    if (nav) nav.style.background = scrollY > 40 ? 'rgba(20,20,20,0.98)' : 'rgba(20,20,20,0.92)';
-});
-
+/* ═══════════ KEYBOARD ═══════════ */
 addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
-    if (!$('player-modal').classList.contains('hidden')) closeDetail();
+    if (!$('player-modal').classList.contains('hidden')) closePlayer();
+    else if (!$('detail-modal').classList.contains('hidden')) {
+        $('detail-modal').classList.add('hidden');
+        document.body.style.overflow = '';
+    }
     else if (!$('owner-modal').classList.contains('hidden')) $('owner-modal').classList.add('hidden');
     else if (!$('settings-modal').classList.contains('hidden')) $('settings-modal').classList.add('hidden');
     else if (!$('about-modal').classList.contains('hidden')) $('about-modal').classList.add('hidden');
     else if (!$('changelog-modal').classList.contains('hidden')) $('changelog-modal').classList.add('hidden');
 });
 
+/* ═══════════ INIT ═══════════ */
 if (token) {
     apiCall('/me').then(userData => { me = userData; boot(); }).catch(signOut);
 }
