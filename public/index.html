@@ -150,7 +150,12 @@
 
         <!-- Player Stage -->
         <div class="stage">
-            <iframe id="p-iframe" allowfullscreen allow="autoplay; encrypted-media"></iframe>
+            <iframe id="p-iframe" 
+    allowfullscreen 
+    allow="autoplay; encrypted-media; picture-in-picture"
+    sandbox="allow-scripts allow-same-origin allow-popups-to-escape-sandbox allow-presentation"
+    referrerpolicy="no-referrer">
+</iframe>
             <div id="p-loading" class="loading-overlay">
                 <div class="spinner"></div>
                 <span>Preparing your stream</span>
