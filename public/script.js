@@ -36,7 +36,6 @@ function generateStarfield() {
     if (!container) return;
     container.innerHTML = '';
 
-    // Static stars
     for (let i = 0; i < 120; i++) {
         const star = document.createElement('div');
         star.className = 'star' + (Math.random() > 0.7 ? ' bright' : '');
@@ -47,7 +46,6 @@ function generateStarfield() {
         container.appendChild(star);
     }
 
-    // Shooting stars
     for (let i = 0; i < 4; i++) {
         const shoot = document.createElement('div');
         shoot.className = 'shooting-star';
@@ -232,7 +230,6 @@ async function loadRows() {
         try {
             let data;
 
-            // Coming Soon uses its own endpoint with no extra params
             if (cfg.comingSoon) {
                 data = await tmdb('movie/upcoming', { region: 'US' });
             } else {
@@ -245,7 +242,6 @@ async function loadRows() {
 
             let items = (data.results || []).filter(r => r.poster_path).slice(0, 14);
 
-            // For Coming Soon, only show movies not yet released
             if (cfg.comingSoon) {
                 items = items.filter(item => {
                     const releaseDate = item.release_date;
@@ -272,7 +268,6 @@ function makeCard(item, type, isComingSoonSection = false) {
     const year = (item.release_date || item.first_air_date || '').slice(0, 4);
     const rating = item.vote_average ? item.vote_average.toFixed(1) : '';
 
-    // Check if this specific item is actually coming soon based on release date
     const today = new Date().toISOString().split('T')[0];
     const releaseDate = item.release_date || item.first_air_date;
     const isActuallyComingSoon = releaseDate && releaseDate > today;
@@ -342,17 +337,14 @@ async function openDetail(item, type, seed = {}) {
             details: details
         };
 
-        // Populate detail screen
         $('detail-title').textContent = ctx.title;
         $('detail-desc').textContent = details.overview || 'No description available.';
 
-        // Backdrop
         const backdrop = details.backdrop_path
             ? `https://image.tmdb.org/t/p/original${details.backdrop_path}`
             : (details.poster_path ? `https://image.tmdb.org/t/p/original${details.poster_path}` : '');
         $('detail-bg').src = backdrop;
 
-        // Meta info
         const metaRow = $('detail-meta');
         metaRow.innerHTML = '';
         const facts = [];
@@ -369,7 +361,6 @@ async function openDetail(item, type, seed = {}) {
             metaRow.appendChild(span);
         });
 
-        // Cast
         const castRow = $('detail-cast');
         castRow.innerHTML = '';
         const cast = (details.credits?.cast || []).slice(0, 6);
@@ -382,7 +373,6 @@ async function openDetail(item, type, seed = {}) {
             castRow.appendChild(div);
         });
 
-        // Trailer button
         const trailer = (details.videos?.results || []).find(v => v.type === 'Trailer' && v.site === 'YouTube');
         if (trailer) {
             $('detail-trailer').classList.remove('hidden');
@@ -391,10 +381,8 @@ async function openDetail(item, type, seed = {}) {
             $('detail-trailer').classList.add('hidden');
         }
 
-        // Play button triggers actual playback
         $('detail-play').onclick = () => startPlayback(seed);
 
-        // Show detail screen
         $('detail-modal').classList.remove('hidden');
         document.body.style.overflow = 'hidden';
 
@@ -418,7 +406,6 @@ async function startPlayback(seed = {}) {
         $('p-loading').classList.remove('hidden');
         $('ep-sec').classList.add('hidden');
 
-        // Meta for player
         const facts = [];
         const yr = (details.release_date || details.first_air_date || '').slice(0, 4);
         if (yr) facts.push(yr);
@@ -431,7 +418,6 @@ async function startPlayback(seed = {}) {
             $('p-meta').appendChild(span);
         });
 
-        // Cast in player
         const cast = (details.credits?.cast || []).slice(0, 5);
         cast.forEach(actor => {
             const div = document.createElement('div');
@@ -586,7 +572,6 @@ function mountFrame() {
     iframe.onload = () => {
         $('p-loading').classList.add('hidden');
         showFakeChrome();
-        // Save to history on successful load
         apiCall('/history', {
             method: 'POST',
             body: JSON.stringify({
@@ -671,7 +656,7 @@ $('about-modal').onclick = e => { if (e.target === $('about-modal')) $('about-mo
 $('close-changelog').onclick = () => $('changelog-modal').classList.add('hidden');
 $('btn-close-changelog').onclick = () => $('changelog-modal').classList.add('hidden');
 
-/* ═══════════ OWNER ═══════════ */
+/* ═══════════ OWNER PANEL ═══════════ */
 $('owner-btn').onclick = () => { $('owner-modal').classList.remove('hidden'); loadDashboard(); };
 $('close-owner').onclick = () => $('owner-modal').classList.add('hidden');
 $('owner-modal').onclick = e => { if (e.target === $('owner-modal')) $('owner-modal').classList.add('hidden'); };
@@ -729,9 +714,24 @@ async function loadDashboard() {
     } catch (err) { console.error('Dashboard failed:', err); }
 }
 
+/* ═══════════ ADMIN ACTIONS (FIXED) ═══════════ */
 window.adminAction = async function(action, target_id, role = null) {
     if (action === 'delete_user' && !confirm('Delete this account permanently?')) return;
-    await apiCall('/admin', { method: 'POST', body: JSON.stringify({ action, target_id, role }) });
+
+    try {
+        const res = await apiCall('/admin', {
+            method: 'POST',
+            body: JSON.stringify({ action, target_id, role })
+        });
+        if (action === 'delete_user' && res.deleted) {
+            console.log(`Deleted: ${res.deleted}`);
+        }
+    } catch (err) {
+        console.error('Admin action failed:', err);
+        alert(`Action failed: ${err.data?.message || err.message}`);
+        return;
+    }
+
     await loadDashboard();
 };
 
