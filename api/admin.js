@@ -40,15 +40,33 @@ export default async function handler(req, res) {
                 return res.json({ success: true });
             }
 
-            // PERMANENT DELETE (makes account like it never existed)
+            // PERMANENT DELETE
             if (action === 'delete_user') {
                 if (!target_id) return res.status(400).json({ error: 'missing_target' });
                 if (target_id === admin.id) return res.status(400).json({ error: 'cannot_delete_self' });
                 
-                // Cascading deletes handle history, but we log it first
-                await query('INSERT INTO audit_logs (admin_id, action, target_user_id, details) VALUES ($1, $2, $3, $4)', [admin.id, 'USER_DELETED', target_id, JSON.stringify({})]);
-                await query('DELETE FROM users WHERE id = $1', [target_id]);
-                return res.json({ success: true });
+                // Get username before deleting for the audit log
+                const userResult = await query('SELECT username FROM users WHERE id = $1', [target_id]);
+                const username = userResult.rows[0]?.username || 'unknown';
+
+                try {
+                    // 1. Delete watch history first (prevents foreign key constraint error)
+                    await query('DELETE FROM watch_history WHERE user_id = $1', [target_id]);
+                    
+                    // 2. Log it BEFORE deleting the user
+                    await query(
+                        'INSERT INTO audit_logs (admin_id, action, target_user_id, details) VALUES ($1, $2, $3, $4)',
+                        [admin.id, 'USER_DELETED', target_id, JSON.stringify({ deleted_username: username })]
+                    );
+                    
+                    // 3. Now delete the user
+                    await query('DELETE FROM users WHERE id = $1', [target_id]);
+                    
+                    return res.json({ success: true });
+                } catch (err) {
+                    console.error('[ADMIN] Delete failed:', err);
+                    return res.status(500).json({ error: 'delete_failed', message: err.message });
+                }
             }
 
             return res.status(400).json({ error: 'invalid_action' });
