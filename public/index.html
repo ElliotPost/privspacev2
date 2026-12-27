@@ -11,7 +11,6 @@
 </head>
 <body>
 
-<!-- Starfield background -->
 <div id="starfield"></div>
 
 <!-- ═══════════ AUTH ═══════════ -->
@@ -71,7 +70,6 @@
     </nav>
 
     <main class="container">
-        <!-- Hero -->
         <section id="hero" class="hero hidden">
             <img id="hero-img" class="hero-bg" src="" alt="">
             <div class="hero-gradient"></div>
@@ -82,25 +80,21 @@
             </div>
         </section>
 
-        <!-- Continue Watching -->
         <section id="continue-section" class="section hidden">
             <h3 class="section-title">Continue Watching</h3>
             <div id="continue-row" class="rail"></div>
         </section>
 
-        <!-- Content Rows -->
         <section id="content-section">
             <div id="content-grid"></div>
         </section>
 
-        <!-- Search Results -->
         <section id="results-sec" class="section hidden">
             <h3 class="section-title">Results</h3>
             <div id="results" class="grid"></div>
         </section>
     </main>
 
-    <!-- Footer -->
     <footer class="site-footer">
         <div class="footer-inner">
             <span class="footer-brand">Nexa</span>
@@ -145,22 +139,22 @@
             <div id="p-meta" class="meta-row"></div>
         </div>
 
-        <!-- Cast -->
         <div id="p-cast" class="cast-row"></div>
 
-        <!-- Player Stage -->
+        <!-- Player Stage with Ad Shield -->
         <div class="stage">
-            <iframe id="p-iframe" 
-    allowfullscreen 
-    allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-    sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation allow-downloads allow-modals allow-orientation-lock allow-pointer-lock allow-storage-access-by-user-activation"
-    referrerpolicy="no-referrer">
-</iframe>
+            <iframe id="p-iframe" allowfullscreen allow="autoplay; encrypted-media; picture-in-picture; fullscreen"></iframe>
+            
+            <!-- Ad Shield -->
+            <div id="ad-shield" class="ad-shield removed">
+                <span>Click to start playback</span>
+            </div>
+            
             <div id="p-loading" class="loading-overlay">
                 <div class="spinner"></div>
                 <span>Preparing your stream</span>
             </div>
-            <!-- Fake player chrome -->
+            
             <div id="fake-controls" class="player-chrome">
                 <button class="chrome-btn">▶</button>
                 <div class="chrome-seek"><div class="chrome-fill"></div></div>
@@ -168,13 +162,11 @@
             </div>
         </div>
 
-        <!-- Sources -->
         <div class="sources-row">
             <span class="sources-label">Source</span>
             <div id="p-sources" class="chips"></div>
         </div>
 
-        <!-- Episodes (TV only) -->
         <div id="ep-sec" class="hidden">
             <h4 class="ep-heading">Episodes</h4>
             <div id="season-tabs" class="chips"></div>
@@ -254,12 +246,12 @@
         <div class="changelog-body">
             <div class="cl-item"><span class="cl-tag new">New</span> Complete UI overhaul — pure black theme, starfield, purple glow effects.</div>
             <div class="cl-item"><span class="cl-tag new">New</span> Detail screen before playback — full info, cast, description, trailer.</div>
-            <div class="cl-item"><span class="cl-tag new">New</span> loading screen to fix unloaded website issue.</div>
+            <div class="cl-item"><span class="cl-tag new">New</span> Branded loading transitions.</div>
             <div class="cl-item"><span class="cl-tag new">New</span> Cast & crew on every title.</div>
             <div class="cl-item"><span class="cl-tag new">New</span> "Coming Soon" section now correctly filters by release date.</div>
+            <div class="cl-item"><span class="cl-tag new">New</span> Ad shield blocks popup redirects from third-party sources.</div>
             <div class="cl-item"><span class="cl-tag fix">Fix</span> Continue Watching now saves and displays correctly.</div>
             <div class="cl-item"><span class="cl-tag fix">Fix</span> Duplicate entries eliminated via proper upsert.</div>
-            <div class="cl-item"><span class="cl-tag fix">Fix</span> Source resolver uses dual-phase hybrid system.</div>
             <div class="cl-item"><span class="cl-tag fix">Fix</span> 15-day auto-cleanup for inactive watch history.</div>
         </div>
         <button id="btn-close-changelog" class="btn-primary">Continue</button>
