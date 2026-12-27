@@ -369,7 +369,6 @@ input::placeholder { color: #555; }
 }
 .card-body span { font-size: 0.72rem; color: var(--text-muted); }
 
-/* Progress bar */
 .progress-track {
     height: 3px;
     background: #2a2a2e;
@@ -383,7 +382,6 @@ input::placeholder { color: #555; }
     border-radius: 2px;
 }
 
-/* Card badge */
 .card-badge {
     position: absolute;
     top: 8px;
@@ -397,7 +395,6 @@ input::placeholder { color: #555; }
     z-index: 2;
 }
 
-/* Coming soon badge */
 .coming-badge {
     position: absolute;
     top: 8px;
@@ -650,7 +647,6 @@ input::placeholder { color: #555; }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* Fake player chrome */
 .player-chrome {
     position: absolute;
     bottom: 0;
@@ -682,7 +678,36 @@ input::placeholder { color: #555; }
 }
 .chrome-fill { width: 0%; height: 100%; background: var(--accent); }
 
-/* Sources */
+/* ═══════════ AD SHIELD ═══════════ */
+.ad-shield {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    background: rgba(0, 0, 0, 0.3);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.3s ease;
+}
+.ad-shield span {
+    background: rgba(0, 0, 0, 0.8);
+    color: var(--text);
+    padding: 12px 24px;
+    border-radius: var(--radius);
+    font-size: 0.9rem;
+    pointer-events: none;
+    border: 1px solid rgba(167, 139, 250, 0.3);
+}
+.ad-shield:hover span {
+    background: rgba(167, 139, 250, 0.2);
+    border-color: var(--accent);
+}
+.ad-shield.removed {
+    display: none;
+}
+
+/* ═══════════ SOURCES ═══════════ */
 .sources-row { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 .sources-label { font-size: 0.8rem; color: var(--text-muted); white-space: nowrap; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -700,7 +725,7 @@ input::placeholder { color: #555; }
 .chip:hover { border-color: var(--accent); color: var(--text); }
 .chip.on { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
 
-/* Episodes */
+/* ═══════════ EPISODES ═══════════ */
 .ep-heading { font-size: 0.95rem; font-weight: 600; margin-bottom: 10px; }
 .ep-grid {
     display: grid;
