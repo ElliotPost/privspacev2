@@ -7,6 +7,7 @@ let mode = 'movie';
 let currentLang = 'en';
 let ctx = { id: null, imdb: null, type: 'movie', season: 1, episode: 1, title: '', poster: '', provider: null, claimed: null, runtime: 0, details: null };
 let LIVE_SOURCES = [];
+let adShieldActive = false;
 
 const ROWS = {
     movie: [
@@ -318,7 +319,7 @@ document.querySelectorAll('.nav-btn').forEach(btn => {
     };
 });
 
-/* ═══════════ DETAIL SCREEN (Step 1) ═══════════ */
+/* ═══════════ DETAIL SCREEN ═══════════ */
 async function openDetail(item, type, seed = {}) {
     try {
         const details = await tmdb(`${type}/${item.id}`, { append_to_response: 'external_ids,credits,videos' });
@@ -391,10 +392,11 @@ async function openDetail(item, type, seed = {}) {
     }
 }
 
-/* ═══════════ PLAYBACK (Step 2) ═══════════ */
+/* ═══════════ PLAYBACK ═══════════ */
 async function startPlayback(seed = {}) {
     $('detail-modal').classList.add('hidden');
     showLoadingScreen();
+    adShieldActive = true;
 
     const details = ctx.details;
 
@@ -446,7 +448,7 @@ async function startPlayback(seed = {}) {
     }
 }
 
-/* ═══════════ FAKE LOADING SCREEN ═══════════ */
+/* ═══════════ LOADING SCREEN ═══════════ */
 function showLoadingScreen() {
     const screen = document.createElement('div');
     screen.className = 'loading-screen';
@@ -569,6 +571,19 @@ function mountFrame() {
         return;
     }
 
+    // Show the ad shield when a new source loads
+    const shield = $('ad-shield');
+    shield.classList.remove('removed');
+    shield.querySelector('span').textContent = 'Click to start playback';
+
+    // The shield absorbs the first click (which is usually the ad trigger)
+    shield.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        shield.classList.add('removed');
+        iframe.focus();
+    };
+
     iframe.onload = () => {
         $('p-loading').classList.add('hidden');
         showFakeChrome();
@@ -604,8 +619,10 @@ async function resume(h) {
 }
 
 function closePlayer() {
+    adShieldActive = false;
     $('player-modal').classList.add('hidden');
     $('p-iframe').src = '';
+    $('ad-shield').classList.add('removed');
     document.body.style.overflow = '';
 }
 $('close-player').onclick = closePlayer;
@@ -714,7 +731,7 @@ async function loadDashboard() {
     } catch (err) { console.error('Dashboard failed:', err); }
 }
 
-/* ═══════════ ADMIN ACTIONS (FIXED) ═══════════ */
+/* ═══════════ ADMIN ACTIONS ═══════════ */
 window.adminAction = async function(action, target_id, role = null) {
     if (action === 'delete_user' && !confirm('Delete this account permanently?')) return;
 
@@ -758,6 +775,20 @@ addEventListener('keydown', e => {
     else if (!$('settings-modal').classList.contains('hidden')) $('settings-modal').classList.add('hidden');
     else if (!$('about-modal').classList.contains('hidden')) $('about-modal').classList.add('hidden');
     else if (!$('changelog-modal').classList.contains('hidden')) $('changelog-modal').classList.add('hidden');
+});
+
+/* ═══════════ GLOBAL POPUP BLOCKER ═══════════ */
+const originalOpen = window.open;
+window.open = function(...args) {
+    console.warn('[NEXA] Blocked popup attempt:', args[0]);
+    return null;
+};
+
+addEventListener('beforeunload', (e) => {
+    if (adShieldActive) {
+        e.preventDefault();
+        e.returnValue = '';
+    }
 });
 
 /* ═══════════ INIT ═══════════ */
